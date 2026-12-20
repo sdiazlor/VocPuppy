@@ -1,6 +1,6 @@
 'use strict'
 // Keep the database name, object store, primary key and WebView origin stable.
-const APP_RELEASE='0.8.1',PRIMARY='vocpuppy',PREVIOUS='vocpuppy.preUpgrade',RELEASE_KEY='vocpuppy.release'
+const APP_RELEASE='0.8.2',PRIMARY='vocpuppy',PREVIOUS='vocpuppy.preUpgrade',RELEASE_KEY='vocpuppy.release'
 let hasSnapshot=false,unreadableData,releaseMarker=APP_RELEASE
 function localRecord(){
  return localStorage.getItem(PRIMARY)??localStorage.getItem('huellitas')??undefined

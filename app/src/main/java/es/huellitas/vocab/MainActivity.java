@@ -28,8 +28,8 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
     public void onCreate(Bundle bundle) {
         super.onCreate(bundle);
-        getWindow().setStatusBarColor(0xff39262c);
         web = new WebView(this);
+        applyTheme(false);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -112,7 +112,20 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         super.onDestroy();
     }
     void message(String text) { Toast.makeText(this,text,0).show(); }
+    private void applyTheme(boolean dark) {
+        android.view.Window window = getWindow();
+        int background = dark ? 0xff0c1c2d : 0xfff9f9f9;
+        web.setBackgroundColor(background);
+        window.setStatusBarColor(background);
+        window.setNavigationBarColor(dark ? 0xff152d44 : 0xfff9f9f9);
+        android.view.View decor = window.getDecorView();
+        int lightBars = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int flags = decor.getSystemUiVisibility();
+        decor.setSystemUiVisibility(dark ? flags & ~lightBars : flags | lightBars);
+    }
     void command(String cmd, String value) {
+        if (cmd.equals("theme")) applyTheme("dark".equals(value));
         if (cmd.equals("ready")) {
             pageReady = true;
             deliverText();

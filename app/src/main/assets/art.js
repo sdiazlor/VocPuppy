@@ -23,26 +23,26 @@ paw:'M5 18Q4 15 9 11Q12 8 15 11Q20 15 19 18Q18 22 12 20Q6 22 5 18 M5 10A2 2.5 0 
 }
 function icon(name,size=22,fill=false){return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill||name==='paw'?'currentColor':'none'}" stroke="currentColor" stroke-width="${name==='paw'?.6:2}" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`}
 // Original vector mascot for the dashboard
-function puppy(){return `<svg class="pup" viewBox="0 0 195 183" aria-label="Milo, a puppy wearing a red bandana" role="img">
-<g fill="#fff5c3"><path d="M37 18q0 11 10 12-10 1-10 12-2-11-11-12 10-1 11-12M163 77q0 9 8 10-8 1-8 10-2-9-9-10 8-1 9-10"/></g>
-<path fill="#f35f6e" d="M146 36C118 23 137 10 144 20C153 3 170 21 146 36"/>
-<ellipse cx="104" cy="168" rx="76" ry="9" fill="#db826c" opacity=".32"/>
-<g stroke="#572f2c" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round">
-<path fill="#bd663d" d="M130 142Q155 144 162 122C168 106 187 118 180 137Q172 158 137 156Z"/>
-<path fill="#fff6e3" d="M159 128Q166 101 179 119Q187 129 176 144Q177 134 165 136L168 130Z" stroke="none"/>
-<path fill="#f9d49e" d="M68 104Q55 121 51 142C26 152 39 171 62 165H133C161 168 166 149 143 140Q139 118 126 100Z"/>
-<path fill="#fff6e3" d="M66 159Q64 116 93 115Q119 114 121 159" stroke="none"/>
-<path fill="#f05850" d="M59 102Q85 118 131 98L136 111L99 139Q96 141 92 139L57 115Z"/>
-<circle cx="97" cy="130" r="4" fill="#ffcc58" stroke-width="2"/>
-<path fill="#fff6e3" d="M66 142Q50 143 50 158Q49 168 69 168Q86 169 82 155Q81 146 77 142M112 142Q97 167 119 168Q138 169 138 158Q138 145 125 143"/>
+function puppy(){return `<svg class="pup" viewBox="0 0 195 183" aria-label="Milo, a puppy wearing a pink bandana" role="img">
+<g fill="var(--yellow)"><path d="M37 18q0 11 10 12-10 1-10 12-2-11-11-12 10-1 11-12M163 77q0 9 8 10-8 1-8 10-2-9-9-10 8-1 9-10"/></g>
+<path fill="var(--pink)" d="M146 36C118 23 137 10 144 20C153 3 170 21 146 36"/>
+<ellipse cx="104" cy="168" rx="76" ry="9" fill="var(--navy)" opacity=".16"/>
+<g stroke="var(--navy)" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round">
+<path fill="var(--blue)" d="M130 142Q155 144 162 122C168 106 187 118 180 137Q172 158 137 156Z"/>
+<path fill="var(--smoke)" d="M159 128Q166 101 179 119Q187 129 176 144Q177 134 165 136L168 130Z" stroke="none"/>
+<path fill="var(--sky)" d="M68 104Q55 121 51 142C26 152 39 171 62 165H133C161 168 166 149 143 140Q139 118 126 100Z"/>
+<path fill="var(--smoke)" d="M66 159Q64 116 93 115Q119 114 121 159" stroke="none"/>
+<path fill="var(--pink)" d="M59 102Q85 118 131 98L136 111L99 139Q96 141 92 139L57 115Z"/>
+<circle cx="97" cy="130" r="4" fill="var(--yellow)" stroke-width="2"/>
+<path fill="var(--smoke)" d="M66 142Q50 143 50 158Q49 168 69 168Q86 169 82 155Q81 146 77 142M112 142Q97 167 119 168Q138 169 138 158Q138 145 125 143"/>
 <path d="M60 166V160M69 167V161M116 167V161M126 167V160"/>
 <g transform="rotate(-7 90 75)">
-<path fill="#fff5df" d="M39 74Q40 31 84 26Q144 20 147 74C157 103 124 117 91 117Q27 116 39 74Z"/>
-<path fill="#e69a54" stroke="none" d="M43 69Q46 30 87 28Q131 22 143 64Q132 94 109 78C96 70 106 43 90 44C77 44 87 70 69 78Q51 86 43 69"/>
-<path fill="#b85e36" d="M57 37C38 28 14 58 16 79Q18 101 39 91Q52 84 58 52M125 37Q140 24 161 61C180 95 148 104 136 80Q129 65 127 52"/>
-<g fill="#492728" stroke="none"><ellipse cx="64" cy="72" rx="5.6" ry="7.5"/><ellipse cx="116" cy="72" rx="5.6" ry="7.5"/></g>
-<g fill="white" stroke="none"><circle cx="65" cy="69" r="2"/><circle cx="117" cy="69" r="2"/></g>
-<g fill="#f99582" stroke="none"><ellipse cx="56" cy="85" rx="8" ry="4"/><ellipse cx="123" cy="85" rx="8" ry="4"/></g>
-<path fill="#ff8281" d="M81 93C80 111 99 111 99 93L90 89Z"/>
-<path fill="#4a2825" d="M84 83Q81 78 90 78T96 83Q90 90 84 83Z"/>
-<path fill="#fff5df" d="M75 90Q78 99 90 89Q102 99 105 90M90 89V84"/></g></g></svg>`}
+<path fill="var(--smoke)" d="M39 74Q40 31 84 26Q144 20 147 74C157 103 124 117 91 117Q27 116 39 74Z"/>
+<path fill="var(--sky)" stroke="none" d="M43 69Q46 30 87 28Q131 22 143 64Q132 94 109 78C96 70 106 43 90 44C77 44 87 70 69 78Q51 86 43 69"/>
+<path fill="var(--blue)" d="M57 37C38 28 14 58 16 79Q18 101 39 91Q52 84 58 52M125 37Q140 24 161 61C180 95 148 104 136 80Q129 65 127 52"/>
+<g fill="var(--navy)" stroke="none"><ellipse cx="64" cy="72" rx="5.6" ry="7.5"/><ellipse cx="116" cy="72" rx="5.6" ry="7.5"/></g>
+<g fill="var(--smoke)" stroke="none"><circle cx="65" cy="69" r="2"/><circle cx="117" cy="69" r="2"/></g>
+<g fill="var(--pink)" opacity=".68" stroke="none"><ellipse cx="56" cy="85" rx="8" ry="4"/><ellipse cx="123" cy="85" rx="8" ry="4"/></g>
+<path fill="var(--pink)" d="M81 93C80 111 99 111 99 93L90 89Z"/>
+<path fill="var(--navy)" d="M84 83Q81 78 90 78T96 83Q90 90 84 83Z"/>
+<path fill="var(--smoke)" d="M75 90Q78 99 90 89Q102 99 105 90M90 89V84"/></g></g></svg>`}

@@ -76,10 +76,19 @@ function daily(id='',translatedOnly=false,include=()=>true){
   return true
  }).slice(0,Math.max(0,state.goal-seen.size))
 }
+let lastTheme
+function syncTheme(){
+ const theme=state.dark?'dark':'light'
+ if(theme===lastTheme)return
+ lastTheme=theme
+ document.body.classList.toggle('dark',theme==='dark')
+ document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.body).backgroundColor
+ if(native)prompt('theme',theme)
+}
 function show(html,tab='',back=home){
  reader=null;clearDictionary()
  clearTimeout(timer);stopSound();backAction=back;page=tab
- document.body.classList.toggle('dark',!!state.dark)
+ syncTheme()
  root.innerHTML=html;scrollTo(0,0)
  nav.innerHTML=tab?[['home','Home','home()'],['book','Notebooks','books()'],['plus','Add','editWord()'],['cards','Study','setupQuiz()'],['calendar','Activity','activity()']].map(([i,n,fn])=>button(icon(i,i==='plus'?29:23)+(i==='plus'?'':n),fn,i==='plus'?'add':tab===i?'on':'',`aria-label="${n}"`)).join(''):''
 }
@@ -101,8 +110,8 @@ function home(){
  ${tile('check',2,'My vocabulary',knowledgeCount(state.words),'listWords()')}
  ${tile('cap',4,'Grammar',grammarLessons.length+' lessons · '+grammarCount+' examples','grammarHome()')}
  ${heading('Quick review',inboxButton())}
- <div class="grid">${button('<span style="color:#d6901f">'+icon('star',21,true)+'</span> Favorites · '+state.words.filter(w=>w.star).length,"listWords('','star')",'quick')}
- ${button('<span style="color:#cf5561">'+icon('bolt',21,true)+'</span> Missed · '+state.words.filter(w=>w.miss).length,"listWords('','miss')",'quick')}</div>
+ <div class="grid">${button(icon('star',21,true)+' Favorites · '+state.words.filter(w=>w.star).length,"listWords('','star')",'quick favorites')}
+ ${button(icon('bolt',21,true)+' Missed · '+state.words.filter(w=>w.miss).length,"listWords('','miss')",'quick missed')}</div>
  ${heading('My notebooks',button(icon('plus',17)+' New','editDeck()','link'))}${deckTiles()}`,'home',null)
 }
 function books(){
@@ -422,7 +431,7 @@ function setupQuiz(group='all'){
  modes.map((m,i)=>button(icon(['cards','list','sound','play','headphones','chat','letters'][i],19)+m,`chooseMode(${i})`,'quick',`id="mode${i}"`)).join('')+
  '</div><div class="pad">'+select('Question → answer','reverse',{context:'Term → definition',recall:'Definition → term',...directions},'context','onchange="quizCount()"')+'<p class="sub" id="studyHint"></p>'+
  select('Number of cards','limit',{0:'All',5:'5 cards',10:'10 cards',20:'20 cards',50:'50 cards'},0)+
- '<label class="row"><input type="checkbox" id="random" checked> Orden aleatorio</label><br><label class="row"><input type="checkbox" id="auto"> Read aloud</label></div><br>'+
+ '<label class="row"><input type="checkbox" id="random" checked> Shuffle cards</label><br><label class="row"><input type="checkbox" id="auto"> Read aloud</label></div><br>'+
  button('Start '+icon('go',18),'startQuiz()','primary full'),'cards',from)
  chooseMode(mode);quizCount()
 }
