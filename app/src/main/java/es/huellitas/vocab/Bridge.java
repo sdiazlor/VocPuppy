@@ -1,0 +1,48 @@
+package es.huellitas.vocab;
+
+import android.net.Uri;
+import android.webkit.*;
+import android.content.Intent;
+
+public class Bridge extends WebChromeClient {
+    MainActivity host;
+    Bridge(MainActivity a) { host = a; }
+    public boolean onJsPrompt(WebView view,String url,String cmd,String value,JsPromptResult result) {
+        if (!"file:///android_asset/index.html?android".equals(url)) return false;
+        try {
+            if ("buildVersion".equals(cmd)) {
+                android.content.pm.PackageInfo info = host.getPackageManager().getPackageInfo(host.getPackageName(), 0);
+                result.confirm(info.versionName + "-" + info.versionCode);
+                return true;
+            }
+            if ("clipboard".equals(cmd)) {
+                result.confirm(host.clipboardText());
+                return true;
+            }
+            host.command(cmd,value);
+        }
+        catch (Exception e) {
+            if ("copy".equals(cmd)) {
+                result.cancel();
+                return true;
+            }
+            host.message("Could not complete the action");
+        }
+        result.confirm("");
+        return true;
+    }
+    public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params) {
+        if (host.pending!=null) host.pending.onReceiveValue(null);
+        host.pending=callback;
+        Intent i = new Intent("android.intent.action.GET_CONTENT");
+        i.addCategory("android.intent.category.OPENABLE");
+        i.setType("*/*");
+        if (params.getAcceptTypes().length>0 && params.getAcceptTypes()[0].startsWith("image"))
+            i.setType("image/*");
+        else if (java.util.Arrays.asList(params.getAcceptTypes()).contains(".epub"))
+            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/plain","application/epub+zip","application/octet-stream"});
+        try { host.startActivityForResult(i,1); }
+        catch(Exception e) { host.pending=null;callback.onReceiveValue(null); }
+        return true;
+    }
+}

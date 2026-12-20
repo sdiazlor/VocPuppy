@@ -1,0 +1,182 @@
+'use strict'
+
+function extraFields(w){
+ const topics=[...new Set(state.words.map(x=>x.topic).filter(Boolean))]
+ return `<details class="fold" id="sourceFields" ${w.origin||w.topic||w.register?'open':''}><summary>Topic, register and source</summary>
+ <div class="grid">${field('Topic','topic',w.topic,'placeholder="e.g. Work" list="topics"')}${select('Register','register',registers,w.register||'')}</div>
+ <datalist id="topics">${topics.map(t=>'<option value="'+esc(t)+'"></option>').join('')}</datalist>
+ ${field('Book, article or link','origin',w.origin,'placeholder="Title, page or URL"')}
+ ${field('Tags','tags',w.tags,'placeholder="Separated by commas"')}</details>
+ <details class="fold" id="situationFields" ${w.situation||w.responses?'open':''}><summary>What would you say?</summary>
+ <label>Situation or question<textarea id="situation" rows="2" placeholder="Someone invites you to dinner. Suggest another day.">${esc(w.situation)}</textarea></label>
+ <label>Possible replies · one per line<textarea id="responses" rows="3" placeholder="Could we take a rain check?">${esc(w.responses)}</textarea></label>
+ ${situationTools()}
+ <p>Leave blank to use the examples or the term as your model answer.</p></details>
+ <details class="fold" id="patternFields" ${w.pattern||w.variants?'open':''}><summary>Sentence pattern</summary>
+ ${field('Sentence with one blank ___','pattern',w.pattern,'oninput="previewPattern()" placeholder="Would you mind ___?"')}
+ <label>Variations · one per line<textarea rows="3" id="variants" oninput="previewPattern()" placeholder="opening the window&#10;helping me">${esc(w.variants)}</textarea></label>
+ <p>For an optional hint, try “Let in fresh air → opening the window”. You can also enter just the missing words.</p>
+ <div id="patternPreview"></div></details>`
+}
+function renderExampleAudio(){
+ if(!$('exampleAudio'))return
+ $('exampleAudio').innerHTML=lines(val('example')).map((_,i)=>button(icon('sound',16)+' Example '+(i+1),'playEditorExample('+i+')','link')).join('')
+}
+function playEditorExample(i){speak(lines(val('example'))[i],val('direction'))}
+function previewPattern(){
+ const data={pattern:val('pattern'),variants:val('variants')}
+ $('patternPreview').innerHTML=validPractice(data)?patternSentences(data).map((text,i)=>
+  button(icon('sound',17)+esc(text),'playPattern('+i+')','examplePreview')).join(''):'<p>Use ___ for the blank and add one variation per line.</p>'
+}
+function playPattern(i){speak(patternSentences({pattern:val('pattern'),variants:val('variants')})[i],val('direction'))}
+function editorData(){
+ const data=Object.fromEntries([...columns.filter(k=>k!=='lang'),'deck'].map(k=>[k,val(k)]))
+ data.lang=val('direction')
+ markLevel(data,$('known').checked?'mastered':val('level'))
+ return data
+}
+function resetPracticeFields(){
+ for(const key of ['pattern','variants','situation','responses'])$(key).value=''
+ $('level').value='new';$('known').checked=false
+ renderExampleAudio();previewPattern()
+}
+function duplicateCard(){
+ const data={...editorData(),photo,date:day(),level:'new',known:false}
+ if(!data.deck)data.pendingDeck={name:val('newName'),...chosenCover()}
+ const prev=returnView
+ editWord('',day(),data,'copy')
+ returnView=prev
+ toast('Edit and save this separate copy.')
+}
+function inboxButton(){
+ return button(icon('clipboard',17)+' Inbox · '+state.inbox.length,'inboxView()','link','aria-label="Inbox"')
+}
+function inboxView(){
+ show(header('Inbox','home()',circle('plus','newDraft()','New draft'))+
+ '<p class="sub">Save vocabulary to finish later. Only completed cards appear in review.</p>'+
+ (state.inbox.map(d=>'<div class="tile draft">'+button(esc(d.term)+'<small>'+esc(d.origin||d.example||d.date)+'</small>',"openDraft('"+d.id+"')",'grow break')+
+ button(icon('close',18),"discardDraft('"+d.id+"')",'muted','aria-label="Delete draft"')+'</div>').join('')||empty('No drafts yet.'))+
+ button('Add draft','newDraft()','soft full'),'book',home)
+}
+function newDraft(){editWord();returnView=inboxView}
+function openDraft(id){
+ const draft=state.inbox.find(d=>d.id===id)
+ if(!draft)return
+ editWord('',draft.date,draft,'draft')
+ returnView=inboxView
+}
+async function discardDraft(id){
+ if(!confirm('Delete this draft?'))return
+ const previous=state.inbox
+ state.inbox=previous.filter(d=>d.id!==id)
+ if(await save()===false)state.inbox=previous
+ inboxView()
+}
+async function saveDraft(){
+ const data=editorData(),submit=$('saveDraft')
+ if(!data.term)return toast('Select or enter a word or sentence')
+ if(submit.disabled||$('saveWord').disabled)return
+ if(!data.deck)data.pendingDeck={name:val('newName'),...chosenCover()}
+ const id=$('term').dataset.draftId||uid(),previous=state.inbox
+ submit.disabled=$('saveWord').disabled=true
+ state.inbox=[{...data,date:data.date||day(),photo,id},...previous.filter(x=>x.id!==id)]
+ const ok=await save()
+ submit.disabled=false
+ if(ok===false){state.inbox=previous;if($('saveWord'))$('saveWord').disabled=false;return}
+ if(submit!==$('saveDraft'))return
+ if(reader){
+  $('saveWord').disabled=false
+  delete $('term').dataset.draftId
+  resetAfterReading()
+ }else inboxView()
+ toast('Saved to inbox')
+}
+function resetAfterReading(){
+ for(const key of ['pos','syn','related','gender','notes','tags','definition','meaning'])$(key).value=''
+ setPhoto();resetRange();resetPracticeFields()
+ $('reader').scrollIntoView({block:'start'})
+}
+
+// Extra filters refine the active checklist tab and are carried into study sessions.
+let batch=null
+function filterMarkup(id,values={}){
+ const group=byDeck(id)
+ const pos=Object.fromEntries([...new Set(group.map(w=>typeKey(w.pos)).filter(Boolean))].map(k=>[k,typeLabel(k)]))
+ const topics=Object.fromEntries([...new Set(group.map(w=>w.topic).filter(Boolean))].sort().map(k=>[k,k]))
+ const picker=(label,key,opts)=>select(label,key,{'':'All',...opts},values[key]||'','onchange="refresh()"')
+ const {['']:unassigned,...styles}=registers
+ return '<details class="fold filterBox" id="facets" '+(Object.values(values).some(Boolean)?'open':'')+'><summary>Filter by type, topic, register or level</summary><div class="grid">'+
+ picker('Type','filterPos',pos)+picker('Topic','filterTopic',topics)+picker('Register','filterReg',styles)+picker('Level','filterLevel',levels)+
+ '</div>'+button('Clear filters','clearFacets()','link')+'</details>'
+}
+const facetIds=['filterPos','filterTopic','filterReg','filterLevel']
+function facets(){return $('facets')?Object.fromEntries(facetIds.map(k=>[k,val(k)])):{}}
+function clearFacets(){for(const key of facetIds)$(key).value='';refresh()}
+function listReturn(){
+ const args=[activeDeck,currentFilter,val('query'),val('scope'),facets()]
+ return ()=>listWords(...args)
+}
+function batchMarkup(){
+ return `<section class="box batch" id="batch" hidden>
+ <div class="row"><b id="batchCount" class="grow"></b>${button('Select all','selectMatches()','link','id="allMatches"')}</div>
+ ${select('Action','bulkAction',{known:'Mark as known',level:'Change level',move:'Move to notebook',tag:'Add tags'},'known','onchange="batchOptions()"')}
+ <div id="batchExtra"></div>
+ <div class="grid">${button('Cancel','toggleBatch()','outline')}${button('Apply','applyBatch()','soft','id="bulkApply"')}</div></section>`
+}
+function toggleBatch(){
+ batch=batch?null:new Set()
+ $('batch').hidden=!batch
+ $('batchButton').textContent=batch?'Done selecting':'Select'
+ $('studyList').hidden=!!batch
+ refresh(visibleRows)
+}
+function batchOptions(){
+ const action=val('bulkAction')
+ $('batchExtra').innerHTML=action==='tag'?field('New tags','bulkTags','','placeholder="Travel, summer"'):
+  action==='move'?select('Destination notebook','bulkDeck',deckNames(),state.decks.find(d=>d.id!==activeDeck)?.id):
+  action==='level'?select('Level','bulkLevel',levels,'recognize'):''
+}
+function batchCount(){
+ $('batchCount').textContent=batch.size+' selected'
+ $('bulkApply').disabled=!batch.size
+ $('allMatches').textContent=batch.size===matches().length&&batch.size?'Deselect all':'Select all'
+}
+function pickCard(id){
+ if(batch.has(id))batch.delete(id);else batch.add(id)
+ $('pick'+id).checked=batch.has(id)
+ batchCount()
+}
+function selectMatches(){
+ const all=matches()
+ batch=new Set(batch.size===all.length?[]:all.map(w=>w.id))
+ refresh(visibleRows)
+}
+async function applyBatch(){
+ const ids=batch,action=val('bulkAction'),submit=$('bulkApply')
+ if(!ids?.size||submit.disabled)return
+ const split=s=>(s||'').split(',').map(t=>t.trim()).filter(Boolean)
+ const tags=action==='tag'?split(val('bulkTags')):[]
+ if(action==='tag'&&!tags.length)return toast('Enter at least one tag')
+ const target=action==='move'?val('bulkDeck'):''
+ const seen=new Set(target?byDeck(target).map(w=>senseKey(w,sourceLang(w))):[])
+ let changed=0,skipped=0
+ const previous=state.words
+ state.words=previous.map(w=>{
+  if(!ids.has(w.id))return w
+  const next={...w}
+  if(action==='move'){
+   const lang=sourceLang(w),key=senseKey(w,lang)
+   if(!deck(target)||seen.has(key)){skipped++;return w}
+   seen.add(key);next.lang=lang;next.deck=target
+  }else if(action==='tag'){
+   const merged=split(w.tags)
+   for(const t of tags)if(!merged.some(x=>norm(x)===norm(t)))merged.push(t)
+   next.tags=merged.join(', ')
+  }else markLevel(next,action==='known'?'mastered':val('bulkLevel'))
+  changed++;return next
+ })
+ submit.disabled=true
+ if(await save()===false){state.words=previous;submit.disabled=false;return}
+ if(submit===$('bulkApply'))listReturn()()
+ toast(changed+' updated'+(skipped?' · '+skipped+' already in the destination':''))
+}

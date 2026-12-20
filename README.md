@@ -1,0 +1,82 @@
+# VocPuppy
+
+VocPuppy is a personal Android project for learning English and Spanish through examples, conversation and spaced review. Collect words and expressions from books or other apps, then practice saying them in context.
+
+## Try it
+
+- **Android 8 or later** — Download the signed debug APK from [Releases](https://github.com/sdiazlor/VocPuppy/releases/latest).
+- **Browser** — Download the standalone HTML file from the same release and open it locally. Android features such as sharing from other apps and the home screen widget require the APK.
+- **Android Studio** — Clone this repository and open the project root. See [Android Studio and local testing](#android-studio-and-local-testing).
+
+VocPuppy has an English interface and supports English and Spanish study in both directions. A fresh install has one removable Sample notebook with three cards. Grammar lessons are independent of notebooks, progress and the practice queue.
+
+## Update an existing installation
+
+1. Open Settings in your current app and export a full JSON backup to a safe location outside the app. In the Spanish interface the option is called **Guardar copia completa**.
+2. Open the signed 0.8.1 APK on the same Android device and choose **Update**. Keep the existing installation. If Android refuses an update, check the signing certificate and version before proceeding.
+3. Check your notebooks, inbox and activity. **Settings → Data and backups → Export pre-update backup** saves a copy of the previous data when a snapshot is available.
+
+The app keeps its package ID, entry URL and storage keys. On launch after a version change, it snapshots the saved record before migrating it. The Android marker uses the version name and code. The browser uses the release in storage.js. The latest pre-update snapshot remains available across normal launches. The next update replaces that snapshot. A storage or migration error stops startup to avoid initializing an empty library over existing data.
+
+An in-app snapshot shares the app's local storage. Clearing storage, uninstalling or losing the device can remove both copies. Keep a separate full JSON export. The file is unencrypted and includes photos, notebooks, settings, drafts and review progress. Restoring it replaces the current data after confirmation. CSV imports add vocabulary to a notebook and skip matching senses. Browser and Android stores are separate. Use JSON to move between them.
+
+The legacy version 1 migration keeps personal English–Spanish cards, skips unsupported language pairs and unchanged entries from old built-in packs, and retains events for included cards. It omits old session summaries when some events were excluded. The 0.7 to 0.8 update retains the existing version 2 schema and translates only matching factory sample text.
+
+## Grammar
+
+Open **Home → Grammar**. Search titles, structures and examples or narrow the list by topic. Each of the 54 lessons has a form, an explanation and 8–10 examples. Tap the speaker beside any of the 510 sentences to hear it. Use Previous and Next lesson within the filtered results. There are no exercises in this section.
+
+## Add a card with an assistant
+
+Tap **Add**, enter a word or expression, check its language and open **Card assistant**. The first example becomes optional context. Edit or remove it before handing off the prompt.
+
+- **With an AI chat** choose **Copy prompt**, paste it into your preferred chat and copy its JSON reply. Return to VocPuppy and choose **Paste reply**. If the browser restricts clipboard access, open **View prompt** or paste the reply manually and select **Review reply**.
+- **With a configured service** open **Connect an AI service**. Enter the full HTTPS chat completions URL, model and optional bearer token. Use a trusted service that permits browser requests from your app, including the WebView's local origin. Select **Generate card**. The service receives the prompt containing the term, language and visible context. Use a scoped token and check the provider's costs and privacy terms. Connection settings stay in memory until you disconnect or reload. No API credentials are included in the app or backups.
+
+The service should accept a JSON POST with a model and a messages array. A response can contain the card object directly or return its JSON text in choices[0].message.content. **View prompt** shows the exact field format. The app expects the original term and a senses array with a definition and examples for each sense.
+
+Choose one meaning. Check the suggested fields, then select **Apply selected fields**. Existing fields start unchecked. Review the editable card and choose **Save card** or **Save and add another meaning**. Personal data such as the source, photo, notebook and mastery level stays under your control. Generated material can contain mistakes.
+
+## Get help with What would you say?
+
+**Copy question** copies the situation alone. **Copy AI prompt** includes the situation, practice language and tone. Leave the answer blank to ask for two natural replies or type your own reply to get feedback. After **Show answers**, each sample has a separate button to copy a prompt for improving that particular reply.
+
+Paste the copied text into your AI chat. These buttons only use the clipboard. They do not send a request, reveal hidden answers or change the score. In the card editor, the same controls use the situation and any possible replies you entered.
+
+## Build your vocabulary
+
+- Save a definition, a translation or both. Add examples one per line. Tap each speaker to play an example. Record the book title, page, article or URL under **Topic, register and source**. Duplicate a card to make a separate editable copy.
+- Use **Add from text** to paste a passage or open an unprotected EPUB or UTF-8 TXT file. Tap the first and last words of an expression. On Android, share text or select text in another app and choose VocPuppy. Save incomplete entries to **Inbox** and finish them later.
+- **Search Wiktionary** sends the selected term and language to FreeDictionaryAPI.com. Review the definition and attribution. **More dictionaries** links to external dictionaries. Voice output and dictionary services can require a network connection.
+- In **My vocabulary**, check known words, select a level or filter by type, topic and register. Select multiple entries to move, tag or update their level. Edit a notebook to choose its icon and background.
+- Study flashcards, multiple choice, dictation and auto-play. Examples rotate over reviews. **Shadowing** repeats sentences at your chosen speed and pause length without recording your voice. **What would you say?** uses situations and sample replies. **Patterns** takes one gap, as in *Would you mind ___?*, and one fill per line, such as *helping me* or *opening the window*. Optionally add a hint with *Ask for help → helping me*.
+- The daily queue prioritizes due cards and respects notebook limits. Auto-play does not increase the daily count. Activity tracks sessions and streaks. The widget and reminders can display study content outside the app.
+
+## CSV
+
+Use UTF-8 and a comma, semicolon or tab separator. Include term and either definition or meaning. The meaning column is the optional translation. Quote fields containing line breaks or separators and double any internal quotation marks.
+
+```csv
+term,meaning,pos,syn,example,notes,tags,gender,related,date,lang,known,definition,definitionLang,topic,register,origin,situation,responses,pattern,variants,level
+```
+
+Languages are en and es. Supported registers are neutral, formal, informal, colloquial and technical. Levels are new, recognize, recall, use and mastered. A known value of 1 means mastered. The example, responses and variants fields accept one item per line.
+
+## Android Studio and local testing
+
+Open the folder containing settings.gradle in Android Studio, sync Gradle and run app. Use Android SDK 37 with Android 8 or later on the device. Run `./gradlew assembleDebug` or use `./tools/build-local.sh` with Build Tools 36.0.0. The latter builds dist/VocPuppy-debug.apk and verifies the signature.
+
+Keep the original .local/huellitas-debug.keystore safe and private. The source archive deliberately excludes it. A new key in a separate checkout cannot sign an in-place update for this installation. Increment versionCode and versionName in app/build.gradle for each release, update APP_RELEASE in storage.js, and keep the package name and WebView URL stable.
+
+Run `python3 tools/preview.py` and `python3 tools/serve.py`, then open http://127.0.0.1:8765/ in the same browser profile. The server serves only the bundled HTML. Opening the file directly can use a different storage area.
+
+With Node.js, Playwright, Chromium and Python 3 installed, run the following from the project directory. Set CHROME to a Chromium executable if needed. The upgrade test accepts a path to the prior distribution as an argument and uses an isolated browser profile.
+
+```sh
+node tests/browser.cjs
+node tests/sentences.cjs
+node tests/upgrade.cjs dist/VocPuppy-0.7.html
+python3 tests/check_apk.py
+```
+
+The APK test requires the Python cryptography package. Browser tests simulate Android bridge calls and the AI endpoint. For device testing, install the previous signed APK on a test device, save representative data and a backup, then install the next APK with adb install -r. Check the data, the snapshot and speech playback.
