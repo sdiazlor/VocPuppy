@@ -79,9 +79,9 @@ const pdfBooks=(()=>{
  }
  const ordered=async()=>(await list()).map(latest).sort((a,b)=>b.last-a.last)
  const progress=m=>'Page '+m.page+' of '+m.pages
- const title=m=>m.name.replace(/\.pdf$/i,'')||m.name
+ const title=m=>m.name.replace(/\.(pdf|epub|txt)$/i,'')||m.name
  const count=n=>n+(n===1?' document':' documents')
- const unavailable='Local storage is unavailable. Reopen VocPuppy with storage enabled to use PDFs.'
+ const unavailable='Local storage is unavailable. Reopen VocPuppy with storage enabled to save books.'
  async function summary(){
   const box=$('pdfHome')
   if(!db||!box)return
@@ -91,10 +91,10 @@ const pdfBooks=(()=>{
   }catch{}
  }
  function library(){
-  show(header('PDF library','home()',button(icon('plus',18)+' Add PDF',"$('pdfFile').click()",'primary','id="pdfAdd"'))+
-   '<input id="pdfFile" hidden type="file" accept=".pdf,application/pdf" onchange="pdfBooks.importFile(this.files[0]);this.value=\'\'">'+
+  show(header('Book library','home()',button(icon('plus',18)+' Add books',"$('pdfFile').click()",'primary','id="pdfAdd"'))+
+   '<input id="pdfFile" hidden type="file" multiple accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain" onchange="pdfBooks.importFiles([...this.files]);this.value=\'\'">'+
    '<div id="pdfShelf" aria-live="polite"></div>'+
-   '<p class="pdfNote">PDFs and reading positions stay on this device. Keep your original files. PDF files and positions are separate from vocabulary backups.</p>','home')
+   '<p class="pdfNote">Select one or more PDF, EPUB or TXT files. Books and reading positions stay on this device, separate from vocabulary backups.</p>','home')
   refreshShelf()
  }
  async function refreshShelf(){
@@ -105,18 +105,18 @@ const pdfBooks=(()=>{
    if(!shelf.isConnected)return
    if(!all.length){
     shelf.innerHTML=`<section class="pdfEmpty"><span class="stamp">${icon('document',32)}</span>
-     <h2>Your reading shelf</h2><p>Add a PDF to read offline. Pick up where you left off or turn a phrase into a card.</p>
-     ${button('Choose a PDF',"$('pdfFile').click()",'primary')}</section>`
+     <h2>Your reading shelf</h2><p>Add books to read offline. Pick up where you left off or turn a phrase into a card.</p>
+     ${button('Choose books',"$('pdfFile').click()",'primary')}</section>`
     return
    }
-   shelf.innerHTML=(all.length>3?'<input id="pdfFilter" type="search" aria-label="Find a PDF" placeholder="Find a PDF">':'')+
-    '<div id="pdfResults">'+heading('Continue reading')+row(all[0],true)+(all.length>1?
-    heading('More PDFs','<small>'+count(all.length-1)+'</small>')+all.slice(1).map(m=>row(m,false)).join(''):'')+'</div>'
+   shelf.innerHTML=(all.length>3?'<input id="pdfFilter" type="search" aria-label="Find a book" placeholder="Find a book">':'')+
+    '<div id="pdfResults">'+heading(all[0].last?'Continue reading':'On your shelf')+row(all[0],true)+(all.length>1?
+    heading('More books','<small>'+count(all.length-1)+'</small>')+all.slice(1).map(m=>row(m,false)).join(''):'')+'</div>'
    if($('pdfFilter')){
     const results=$('pdfResults'),original=results.innerHTML
     $('pdfFilter').oninput=()=>{
      const q=norm(val('pdfFilter'))
-     results.innerHTML=q?(all.filter(m=>norm(m.name).includes(q)).map(m=>row(m,false)).join('')||empty('No matching PDFs.')):original
+     results.innerHTML=q?(all.filter(m=>norm(m.name).includes(q)).map(m=>row(m,false)).join('')||empty('No matching books.')):original
     }
    }
   }catch{
@@ -127,11 +127,11 @@ const pdfBooks=(()=>{
   const name=esc(title(m)),id=esc(m.id)
   return `<article class="pdfItem${first?' recent':''}" data-id="${id}">
    <button type="button" class="pdfOpen" onclick="pdfBooks.open(this.closest('article').dataset.id)">
-    <img alt="" src="${esc(m.cover)}">
+    ${m.cover?`<img alt="" src="${esc(m.cover)}">`:`<span class="bookCover">${icon('book',22)}${m.format==='epub'?'EPUB':'TXT'}</span>`}
     <span class="pdfInfo"><b>${name}</b>
-     <small>${progress(m)} · ${m.text?'Text':'Page'} view</small>
+     <small>${progress(m)} · ${m.format?m.format.toUpperCase():m.text?'Text view':'Page view'}</small>
      <span class="track"><i style="width:${100*m.page/m.pages}%"></i></span>
-     <span class="pdfResume">${first?'Resume':'Open'} ${icon('go',16)}</span>
+     <span class="pdfResume">${first&&m.last?'Resume':'Open'} ${icon('go',16)}</span>
     </span>
    </button>
    ${button(icon('trash',19),"pdfBooks.remove(this.closest('article').dataset.id)",'pdfDelete','aria-label="Remove '+name+'"')}
@@ -144,12 +144,72 @@ const pdfBooks=(()=>{
    await transaction(true,s=>{s.delete(metaKey+id);s.delete(fileKey+id)})
    try{localStorage.removeItem(resumeKey+id)}catch{}
    refreshShelf()
-  }catch{toast('Could not remove this PDF. Please try again.')}
+  }catch{toast('Could not remove this book. Please try again.')}
  }
  async function identify(bytes){
   if(!globalThis.crypto?.subtle)return uid()
   const digest=await crypto.subtle.digest('SHA-256',bytes)
   return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
+ }
+ async function loadPdf(session,data){
+  session.starting=true
+  const lib=await (engine??=loadEngine().catch(error=>{engine=null;throw error}))
+  session.starting=false
+  if(session.dialog&&session!==current)return
+  session.worker=await fileWorker(lib)
+  if(session.dialog&&session!==current){releaseWorker(session.worker);return}
+  const task=session.task=lib.getDocument({worker:session.worker,data:new Uint8Array(data),
+   BinaryDataFactory:PdfResources,useWorkerFetch:false,disableWorkerRendering:true,
+   enableXfa:false,canvasMaxAreaInBytes:24000000,maxImageSize:32000000})
+  session.doc=await task.promise
+  if(!session.doc.numPages)throw Error()
+ }
+ async function storeBook(file){
+  if(!db)throw imports.error(unavailable)
+  const type=/\.(pdf|epub|txt)$/i.exec(file.name)?.[1].toLowerCase()||
+   ({'application/pdf':'pdf','application/epub+zip':'epub','text/plain':'txt'})[file.type]
+  if(!type)throw imports.error('Choose PDF, EPUB or TXT.')
+  const limit={pdf:64,epub:32,txt:10}[type]
+  if(!file.size||file.size>limit*1024*1024)throw imports.error('Choose a non-empty file up to '+limit+' MB.')
+  let data=await file.arrayBuffer()
+  const id=await identify(data)
+  if(await read(metaKey+id))return {id,added:false,message:'Already on your shelf. Position kept.'}
+  const m={id,name:file.name,page:1,text:type!=='pdf',zoom:0,font:0,x:0,y:0,last:0}
+  if(type==='pdf'){
+   const session={}
+   try{
+    if(!new TextDecoder().decode(data.slice(0,1024)).includes('%PDF-'))throw Error()
+    await loadPdf(session,data.slice(0))
+    const page=await session.doc.getPage(1)
+    const {width,height}=page.getViewport({scale:1})
+    const viewport=page.getViewport({scale:Math.min(170/width,230/height)})
+    const canvas=document.createElement('canvas')
+    canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height)
+    await page.render({canvas,viewport,background:'#fff'}).promise
+    m.cover=thumbnail(canvas);m.pages=session.doc.numPages
+   }catch(e){throw imports.error(e.name==='PasswordException'?'Choose an unlocked PDF.':'Could not read the PDF.')}
+   finally{await session.task?.destroy().catch(()=>{});releaseWorker(session.worker)}
+  }else{
+   m.format=type
+   try{
+    data=(type==='epub'?await epubText(file):new TextDecoder('utf-8',{fatal:true}).decode(data)).trim().replace(/\r\n?/g,'\n')
+    if(!data||data.includes('\0')||data.startsWith('%PDF-'))throw Error()
+    m.pages=passageStarts(data).length
+   }catch{throw imports.error(type==='epub'?'Choose an unprotected EPUB.':'Choose a UTF-8 text file.')}
+  }
+  try{await transaction(true,s=>{s.add(data,fileKey+id);s.add(m,metaKey+id)})}
+  catch{throw imports.error('Could not save this book. Check free space.')}
+  return {id,added:true,message:'Added · '+m.pages+(m.pages===1?' page':' pages')}
+ }
+ async function importFiles(files){
+  if(!files.length)return
+  if(files.length===1){
+   const file=files[0]
+   if(/\.pdf$/i.test(file.name)||file.type==='application/pdf')return importFile(file)
+   try{const item=await storeBook(file);return open(item.id)}
+   catch(error){return toast(error.publicMessage||'Could not open this book.')}
+  }
+  return imports.run(files,'Import books',storeBook,refreshShelf)
  }
  function importFile(file){
   if(!file)return
@@ -201,20 +261,12 @@ const pdfBooks=(()=>{
    if(!prior&&!file)throw Error()
    if(session!==current)return
    $('pdfTitle').textContent=prior?title(prior):file.name
-   session.starting=true
-   const lib=await (engine??=loadEngine().catch(error=>{engine=null;throw error}))
-   session.starting=false
+   if(prior?.format){
+    session.passages={text:data,starts:passageStarts(data)}
+    session.dialog.setAttribute('aria-label','Book reader')
+   }else await loadPdf(session,prior?data:data.slice(0))
    if(session!==current)return
-   session.worker=await fileWorker(lib)
-   if(session!==current){releaseWorker(session.worker);return}
-   // PDF.js transfers its input buffer to the worker. Retain the original for storage.
-   const task=session.task=lib.getDocument({worker:session.worker,data:new Uint8Array(prior?data:data.slice(0)),
-    BinaryDataFactory:PdfResources,useWorkerFetch:false,disableWorkerRendering:true,
-    enableXfa:false,canvasMaxAreaInBytes:24000000,maxImageSize:32000000})
-   const doc=session.doc=await task.promise
-   if(session!==current)return
-   if(!doc.numPages)throw Error()
-   const m=session.meta=prior||{id,name:file.name,pages:doc.numPages,page:1,text:false,zoom:0,font:0,x:0,y:0,last:Date.now()}
+   const m=session.meta=prior||{id,name:file.name,pages:session.doc.numPages,page:1,text:false,zoom:0,font:0,x:0,y:0,last:Date.now()}
    $('pdfTitle').textContent=title(m)
    $('pdfNumber').max=m.pages
    $('pdfTotal').textContent='/ '+m.pages
@@ -292,7 +344,7 @@ const pdfBooks=(()=>{
    if(s===current&&s.saving===version&&!s.busy)$('pdfStatus').textContent='Position saved'
   }).catch(()=>{
    if(s===current)$('pdfStatus').textContent='Position not saved'
-   else toast('Could not save your PDF position')
+   else toast('Could not save your reading position')
   })
  }
  function close(){
@@ -312,6 +364,7 @@ const pdfBooks=(()=>{
   const level=m.text?m.font:m.zoom
   bar.hidden=false
   $('pdfToggle').textContent=m.text?'Page view':'Text view'
+  $('pdfToggle').hidden=!!m.format
   $('pdfToggle').disabled=s.busy
   $('pdfNumber').value=m.page
   $('pdfNumber').disabled=s.busy
@@ -338,10 +391,13 @@ const pdfBooks=(()=>{
   s.busy=true
   if(s.ready)controls(s)
   $('pdfStatus').textContent='Opening page '+page+'…'
-  const pdfPage=await s.doc.getPage(page)
+  const pdfPage=s.passages?null:await s.doc.getPage(page)
   if(current!==s)return
   let content,words=''
-  if(text){
+  if(s.passages){
+   words=s.passages.text.slice(s.passages.starts[page-1],s.passages.starts[page]).trim()
+   content=textPage(words)
+  }else if(text){
    const {items}=await pdfPage.getTextContent()
    if(current!==s)return
    // PDF.js emits separate end-of-line items and explicit spaces between runs.
@@ -362,7 +418,7 @@ const pdfBooks=(()=>{
    if(current!==s)return
    s.render=null
   }
-  pdfPage.cleanup()
+  pdfPage?.cleanup()
   Object.assign(m,{page,text})
   s.words=words
   pane.replaceChildren(content)
@@ -457,5 +513,5 @@ const pdfBooks=(()=>{
  }
  window.addEventListener('pagehide',()=>flush())
  document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()})
- return {summary,library,open,importFile,close,remove,flush,jump,step,toggle,zoom,clear,addCard}
+ return {summary,library,open,importFile,importFiles,close,remove,flush,jump,step,toggle,zoom,clear,addCard}
 })()

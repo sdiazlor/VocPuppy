@@ -5,7 +5,7 @@ function readerControls(){
  return `<div class="grid sources">
  ${button(icon('clipboard',19)+' Paste text','pasteText()','soft')}
  ${button(icon('book',19)+' Open book',"$('bookFile').click()",'outline')}</div>
- <input id="bookFile" type="file" accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf" hidden onchange="readBook(this.files[0]);this.value=''">
+ <input id="bookFile" type="file" multiple accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf" hidden onchange="this.files.length>1?pdfBooks.importFiles([...this.files]):readBook(this.files[0]);this.value=''">
  <div id="reader" hidden></div>`
 }
 function openReader(){
@@ -74,6 +74,13 @@ function pasteTerm(event){
 function loadText(raw,auto=true){
  const text=raw.trim().replace(/\r\n?/g,'\n')
  if(!text)return toast('Paste a passage first')
+ const starts=passageStarts(text)
+ reader={text,starts,page:0,anchor:null}
+ const panel=$('reader')
+ panel.hidden=false
+ renderPassage(text,starts,auto)
+}
+function passageStarts(text){
  const starts=[0]
  // Keep the DOM small even for a complete novel. Never split a normal word.
  while(starts.at(-1)+900<text.length){
@@ -82,9 +89,10 @@ function loadText(raw,auto=true){
   while(end<text.length&&!/\s/.test(text[end])&&end<next+200)end++
   starts.push(end)
  }
- reader={text,starts,page:0,anchor:null}
+ return starts
+}
+function renderPassage(text,starts,auto){
  const panel=$('reader')
- panel.hidden=false
  $('saveMore').hidden=false
  panel.innerHTML=`<div class="row"><b class="grow">Select from the text</b>
  ${button('Edit','openReader()','link')}${circle('close','closeReader()','Close text')}</div>

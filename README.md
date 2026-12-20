@@ -15,8 +15,12 @@ VocPuppy has an English interface and supports English and Spanish study in both
 ## Update an existing installation
 
 1. Open Settings in your current app and export a full JSON backup to a safe location outside the app. In the Spanish interface the option is called **Guardar copia completa**.
-2. Open the signed 0.9.0 APK on the same Android device and choose **Update**. Keep the existing installation. If Android refuses an update, check the signing certificate and version before proceeding.
+2. Open the signed 0.10.0 APK on the same Android device and choose **Update**. Keep the existing installation. If Android refuses an update, check the signing certificate and version before proceeding.
 3. Check your notebooks, inbox and activity. **Settings → Data and backups → Export pre-update backup** saves a copy of the previous data when a snapshot is available.
+
+Install 0.10.0 manually once if you are upgrading from 0.9.0 or earlier. Starting with 0.10.0, VocPuppy checks the latest public GitHub release on startup and when you return after at least a minute since the last check. This sends normal network request metadata to GitHub. Your cards, files and progress stay on your device.
+
+When a newer version is available, tap **Update** on Home or in **Settings → App updates**. You can also select **Check for updates** there. With notification permission, Android shows one notification per new version. If prompted, allow installs from VocPuppy and return to the app. VocPuppy verifies the download size, SHA-256 digest, package ID, higher version code and signing certificate. Confirm the installation in Android. The standalone browser version offers an HTML download. Export a backup before switching files and restore it if the new file opens in a separate storage area.
 
 The app keeps its package ID, entry URL and storage keys. On launch after a version change, it snapshots the saved record before migrating it. The Android marker uses the version name and code. The browser uses the release in storage.js. The latest pre-update snapshot remains available across normal launches. The next update replaces that snapshot. A storage or migration error stops startup to avoid initializing an empty library over existing data.
 
@@ -24,14 +28,14 @@ An in-app snapshot shares the app's local storage. Clearing storage, uninstallin
 
 The legacy version 1 migration keeps personal English–Spanish cards, skips unsupported language pairs and unchanged entries from old built-in packs, and retains events for included cards. It omits old session summaries when some events were excluded. The 0.7 to 0.8 update retains the existing version 2 schema and translates only matching factory sample text.
 
-## PDF library
+## Book library
 
-Open **Home → PDF library → Add PDF** to save an unlocked PDF up to 64 MB. The shelf shows a first-page preview and the last page opened in each document. The most recent document appears under **Continue reading**. With four or more files, you can search by filename.
+Open **Home → Book library → Add books** and select one or more files. You can mix unlocked PDFs up to 64 MB, unprotected EPUBs up to 32 MB and UTF-8 TXT files up to 10 MB. The import summary identifies skipped duplicates and unreadable files. The shelf shows PDF previews and remembers where you stopped in each book. EPUB and TXT books open as extracted text. The most recent document appears under **Continue reading**. With four or more files, you can search by filename.
 
 - Use the arrows to turn pages, or enter a page number and press Enter. The plus and minus controls change the zoom or text size. VocPuppy saves the page, scroll position, view and zoom for each PDF.
 - In **Text view**, tap a word or the first and last words of an expression. **Add card** fills in the selection, its sentence when available, and the filename and page. Save a card or a draft to return to the document. From an existing card form, choose **Open book** and then **Use text**.
 - **Page view** shows illustrations and scanned pages. Text selection needs a PDF text layer. Columns and complex layouts may need editing after selection.
-- Files stay in this app or browser profile. Removing a PDF removes its local copy and position. Your cards and original file remain intact. Vocabulary backups and imports are separate from PDFs. Keep the originals and avoid clearing app or browser storage.
+- Files stay in this app or browser profile. Removing a book removes its local copy and position. Your cards and original file remain intact. Vocabulary backups and imports are separate from your books. Keep the originals and avoid clearing app or browser storage.
 
 PDF rendering runs offline with Mozilla PDF.js 6.5.438. The generated pdf-assets.js file includes notices, modules, fonts, character maps and image decoders. To reproduce it, download the npm pdfjs-dist-6.5.438.tgz package and run `python3 tools/vendor-pdf.py pdfjs-dist-6.5.438.tgz`. The script checks the package digest. On file URLs, the reader adapts the bundled module for a classic worker.
 
@@ -65,7 +69,13 @@ Paste the copied text into your AI chat. These buttons only use the clipboard. T
 - Study flashcards, multiple choice, dictation and auto-play. Examples rotate over reviews. **Shadowing** repeats sentences at your chosen speed and pause length without recording your voice. **What would you say?** uses situations and sample replies. **Patterns** takes one gap, as in *Would you mind ___?*, and one fill per line, such as *helping me* or *opening the window*. Optionally add a hint with *Ask for help → helping me*.
 - The daily queue prioritizes due cards and respects notebook limits. Auto-play does not increase the daily count. Activity tracks sessions and streaks. The widget and reminders can display study content outside the app.
 
+## Repeated terms
+
+Open **Notebooks → Repeated terms** to search by term or notebook and jump to a matching card. The **Repeated** filter shows matches in a word list. VocPuppy groups the same term across notebooks by source language, ignoring case and extra spaces. It preserves accents. When existing copies disagree, the highest level wins. Changing the level or Known checkbox updates all matching copies, including when you lower the level. Meanings, examples and review schedules remain independent.
+
 ## CSV
+
+Choose **Notebooks → Import CSV files** to select several files. Each valid file creates a notebook named after the file without its extension. Name collisions get numbered suffixes such as Travel (2). The summary shows results for each file. To add a single file to an existing notebook, open that notebook and choose **Import CSV**.
 
 Use UTF-8 and a comma, semicolon or tab separator. Include term and either definition or meaning. The meaning column is the optional translation. Quote fields containing line breaks or separators and double any internal quotation marks.
 
@@ -79,7 +89,7 @@ Languages are en and es. Supported registers are neutral, formal, informal, coll
 
 Open the folder containing settings.gradle in Android Studio, sync Gradle and run app. Use Android SDK 37 with Android 8 or later on the device. Run `./gradlew assembleDebug` or use `./tools/build-local.sh` with Build Tools 36.0.0. The latter builds dist/VocPuppy-debug.apk and verifies the signature.
 
-Keep the original .local/huellitas-debug.keystore safe and private. The source archive deliberately excludes it. A new key in a separate checkout cannot sign an in-place update for this installation. Increment versionCode and versionName in app/build.gradle for each release, update APP_RELEASE in storage.js, and keep the package name and WebView URL stable.
+Keep the original .local/huellitas-debug.keystore safe and private. The source archive deliberately excludes it. A new key in a separate checkout cannot sign an in-place update for this installation. Increment versionCode and versionName in app/build.gradle for each release, update APP_RELEASE in storage.js, and keep the package name and WebView URL stable. Publish stable releases with a tag of the form `vX.Y.Z` and assets named `VocPuppy-X.Y.Z.apk` and `VocPuppy-X.Y.Z.html`.
 
 Run `python3 tools/preview.py` and `python3 tools/serve.py`, then open http://127.0.0.1:8765/ in the same browser profile. The server serves only the bundled HTML. Opening the file directly can use a different storage area.
 
@@ -90,6 +100,11 @@ node tests/browser.cjs
 node tests/sentences.cjs
 node tests/palette.cjs
 node tests/pdf.cjs
+node tests/imports.cjs
+mkdir -p build/test-classes
+javac -d build/test-classes app/src/main/java/es/huellitas/vocab/ReleaseAsset.java tests/ReleaseAssetTest.java
+java -ea -cp build/test-classes es.huellitas.vocab.ReleaseAssetTest
+node tests/upgrade.cjs dist/VocPuppy-0.9.0.html
 node tests/upgrade.cjs dist/VocPuppy-0.8.2.html
 node tests/upgrade.cjs dist/VocPuppy-0.8.1.html
 node tests/upgrade.cjs dist/VocPuppy-0.7.html
