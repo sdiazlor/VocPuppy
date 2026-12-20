@@ -1,11 +1,11 @@
-// The book stays in memory. Persist only the selected text and its editable context.
+// TXT and EPUB passages are temporary. PDFs use the persistent library in pdf.js.
 let reader
 function readerControls(){
  reader=null
  return `<div class="grid sources">
  ${button(icon('clipboard',19)+' Paste text','pasteText()','soft')}
  ${button(icon('book',19)+' Open book',"$('bookFile').click()",'outline')}</div>
- <input id="bookFile" type="file" accept=".txt,.epub,text/plain,application/epub+zip" hidden onchange="readBook(this.files[0]);this.value=''">
+ <input id="bookFile" type="file" accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf" hidden onchange="readBook(this.files[0]);this.value=''">
  <div id="reader" hidden></div>`
 }
 function openReader(){
@@ -27,6 +27,7 @@ async function pasteText(){
 }
 async function readBook(file){
  if(!file)return
+ if(/\.pdf$/i.test(file.name)||file.type==='application/pdf')return pdfBooks.importFile(file)
  const panel=$('reader')
  const epub=/\.epub$/i.test(file.name)||file.type==='application/epub+zip'
  if(file.size>(epub?32:10)*1024*1024)return toast('Choose an EPUB up to 32 MB or a TXT up to 10 MB')
@@ -153,11 +154,15 @@ function setRange(start,end){
  if(end-start>900){reader.anchor=null;return toast('Choose a shorter passage')}
  Object.assign(reader,{start,end})
  highlight()
- const text=reader.text,term=text.slice(start,end).replace(/\s+/g,' ')
+ const {term,example}=selectedPhrase(reader.text,start,end)
+ fillSelection(term,example)
+}
+function selectedPhrase(text,start,end){
+ const term=text.slice(start,end).replace(/\s+/g,' ')
  const before=text.slice(Math.max(0,start-160),start).split(/[.!?\n]/).pop()
  const after=text.slice(end,end+160).match(/^[^.!?\n]*[.!?]?/)[0]
  const example=(before+term+after).trim()
- fillSelection(term,example===term?'':example)
+ return {term,example:example===term?'':example}
 }
 function fillSelection(term,example){
  if(val('term')!==term){

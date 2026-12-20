@@ -88,7 +88,8 @@ async function saveDraft(){
   $('saveWord').disabled=false
   delete $('term').dataset.draftId
   resetAfterReading()
- }else inboxView()
+ }else if($('term').dataset.pdf)returnView()
+ else inboxView()
  toast('Saved to inbox')
 }
 function resetAfterReading(){

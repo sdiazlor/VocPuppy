@@ -40,7 +40,9 @@ public class Bridge extends WebChromeClient {
         if (params.getAcceptTypes().length>0 && params.getAcceptTypes()[0].startsWith("image"))
             i.setType("image/*");
         else if (java.util.Arrays.asList(params.getAcceptTypes()).contains(".epub"))
-            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/plain","application/epub+zip","application/octet-stream"});
+            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/plain","application/epub+zip","application/pdf","application/octet-stream"});
+        else if (java.util.Arrays.asList(params.getAcceptTypes()).contains("application/pdf"))
+            i.setType("application/pdf");
         try { host.startActivityForResult(i,1); }
         catch(Exception e) { host.pending=null;callback.onReceiveValue(null); }
         return true;
