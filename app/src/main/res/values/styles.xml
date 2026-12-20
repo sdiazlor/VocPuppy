@@ -12,8 +12,7 @@
         <item name="android:colorPrimaryDark">@color/navy</item>
         <item name="android:colorAccent">#115D91</item>
         <item name="android:statusBarColor">@color/smoke</item>
-        <item name="android:navigationBarColor">@color/smoke</item>
+        <item name="android:navigationBarColor">@color/navy</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>
