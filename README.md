@@ -2,6 +2,8 @@
 
 VocPuppy is a personal Android project for learning English and Spanish through examples, conversation and spaced review. Collect words and expressions from books or other apps, then practice saying them in context.
 
+Both themes use blue (#5AA9E6), sky blue (#7FC8F8), smoke white (#F9F9F9), yellow (#FFE45E) and pink (#FF6392). Darker shades keep text readable. Change the theme in **Settings → Dark mode**. Saved notebook colors are preserved.
+
 ## Try it
 
 - **Android 8 or later** — Download the signed debug APK from [Releases](https://github.com/sdiazlor/VocPuppy/releases/latest).
@@ -13,7 +15,7 @@ VocPuppy has an English interface and supports English and Spanish study in both
 ## Update an existing installation
 
 1. Open Settings in your current app and export a full JSON backup to a safe location outside the app. In the Spanish interface the option is called **Guardar copia completa**.
-2. Open the signed 0.8.1 APK on the same Android device and choose **Update**. Keep the existing installation. If Android refuses an update, check the signing certificate and version before proceeding.
+2. Open the signed 0.8.2 APK on the same Android device and choose **Update**. Keep the existing installation. If Android refuses an update, check the signing certificate and version before proceeding.
 3. Check your notebooks, inbox and activity. **Settings → Data and backups → Export pre-update backup** saves a copy of the previous data when a snapshot is available.
 
 The app keeps its package ID, entry URL and storage keys. On launch after a version change, it snapshots the saved record before migrating it. The Android marker uses the version name and code. The browser uses the release in storage.js. The latest pre-update snapshot remains available across normal launches. The next update replaces that snapshot. A storage or migration error stops startup to avoid initializing an empty library over existing data.
@@ -75,6 +77,8 @@ With Node.js, Playwright, Chromium and Python 3 installed, run the following fro
 ```sh
 node tests/browser.cjs
 node tests/sentences.cjs
+node tests/palette.cjs
+node tests/upgrade.cjs dist/VocPuppy-0.8.1.html
 node tests/upgrade.cjs dist/VocPuppy-0.7.html
 python3 tests/check_apk.py
 ```

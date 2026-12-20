@@ -1,0 +1,37 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="260" android:viewportHeight="260">
+    <!-- Milo's face from art.js, centered inside the adaptive icon safe area. -->
+    <group android:translateX="40" android:translateY="58"
+        android:rotation="-7" android:pivotX="90" android:pivotY="75">
+        <path android:fillColor="@color/smoke" android:strokeColor="@color/navy"
+            android:strokeWidth="3.3" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M39 74Q40 31 84 26Q144 20 147 74C157 103 124 117 91 117Q27 116 39 74Z"/>
+        <path android:fillColor="@color/sky"
+            android:pathData="M43 69Q46 30 87 28Q131 22 143 64Q132 94 109 78C96 70 106 43 90 44C77 44 87 70 69 78Q51 86 43 69"/>
+        <path android:fillColor="@color/blue" android:strokeColor="@color/navy"
+            android:strokeWidth="3.3" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M57 37C38 28 14 58 16 79Q18 101 39 91Q52 84 58 52M125 37Q140 24 161 61C180 95 148 104 136 80Q129 65 127 52"/>
+        <path android:fillColor="@color/navy"
+            android:pathData="M58.4 72a5.6 7.5 0 1 0 11.2 0a5.6 7.5 0 1 0 -11.2 0Z"/>
+        <path android:fillColor="@color/navy"
+            android:pathData="M110.4 72a5.6 7.5 0 1 0 11.2 0a5.6 7.5 0 1 0 -11.2 0Z"/>
+        <path android:fillColor="@color/smoke"
+            android:pathData="M63.0 69a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z"/>
+        <path android:fillColor="@color/smoke"
+            android:pathData="M115.0 69a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z"/>
+        <path android:fillColor="@color/pink" android:fillAlpha="0.68"
+            android:pathData="M48.0 85a8 4 0 1 0 16 0a8 4 0 1 0 -16 0Z"/>
+        <path android:fillColor="@color/pink" android:fillAlpha="0.68"
+            android:pathData="M115.0 85a8 4 0 1 0 16 0a8 4 0 1 0 -16 0Z"/>
+        <path android:fillColor="@color/pink" android:strokeColor="@color/navy"
+            android:strokeWidth="3.3" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M81 93C80 111 99 111 99 93L90 89Z"/>
+        <path android:fillColor="@color/navy" android:strokeColor="@color/navy"
+            android:strokeWidth="3.3" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M84 83Q81 78 90 78T96 83Q90 90 84 83Z"/>
+        <path android:fillColor="@color/smoke" android:strokeColor="@color/navy"
+            android:strokeWidth="3.3" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M75 90Q78 99 90 89Q102 99 105 90M90 89V84"/>
+    </group>
+</vector>

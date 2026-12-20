@@ -11,6 +11,7 @@ public class Reminder extends BroadcastReceiver {
         PendingIntent open=PendingIntent.getActivity(context,9,new Intent(context,MainActivity.class),0x04000000);
         Notification.Builder b=new Notification.Builder(context,"study");
         b.setSmallIcon(17301659);
+        b.setColor(0xff5aa9e6);
         b.setContentTitle("VocPuppy");
         b.setContentText(WordWidget.pick(context));
         b.setContentIntent(open);

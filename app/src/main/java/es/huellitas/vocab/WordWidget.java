@@ -23,8 +23,8 @@ public class WordWidget extends AppWidgetProvider {
     static void update(Context context) {
         RemoteViews view=new RemoteViews(context.getPackageName(),android.R.layout.simple_list_item_1);
         view.setTextViewText(android.R.id.text1,pick(context));
-        view.setTextColor(android.R.id.text1,0xff39262c);
-        view.setInt(android.R.id.text1,"setBackgroundColor",0xffffe6db);
+        view.setTextColor(android.R.id.text1,0xff102d49);
+        view.setInt(android.R.id.text1,"setBackgroundColor",0xff7fc8f8);
         view.setInt(android.R.id.text1,"setGravity",17);
         PendingIntent open=PendingIntent.getActivity(context,9,new Intent(context,MainActivity.class),0x04000000);
         view.setOnClickPendingIntent(android.R.id.text1,open);

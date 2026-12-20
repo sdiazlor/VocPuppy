@@ -1,0 +1,19 @@
+<resources>
+    <color name="blue">#5AA9E6</color>
+    <color name="sky">#7FC8F8</color>
+    <color name="smoke">#F9F9F9</color>
+    <color name="yellow">#FFE45E</color>
+    <color name="pink">#FF6392</color>
+    <color name="navy">#102D49</color>
+
+    <style name="VocPuppy" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/smoke</item>
+        <item name="android:colorPrimary">@color/blue</item>
+        <item name="android:colorPrimaryDark">@color/navy</item>
+        <item name="android:colorAccent">#115D91</item>
+        <item name="android:statusBarColor">@color/smoke</item>
+        <item name="android:navigationBarColor">@color/smoke</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
