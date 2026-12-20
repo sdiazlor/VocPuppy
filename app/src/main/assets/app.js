@@ -86,13 +86,14 @@ function syncTheme(){
  if(native)prompt('theme',theme)
 }
 function show(html,tab='',back=home){
+ if($('pdfReader')?.open)pdfBooks.close()
  reader=null;clearDictionary()
  clearTimeout(timer);stopSound();backAction=back;page=tab
  syncTheme()
  root.innerHTML=html;scrollTo(0,0)
  nav.innerHTML=tab?[['home','Home','home()'],['book','Notebooks','books()'],['plus','Add','editWord()'],['cards','Study','setupQuiz()'],['calendar','Activity','activity()']].map(([i,n,fn])=>button(icon(i,i==='plus'?29:23)+(i==='plus'?'':n),fn,i==='plus'?'add':tab===i?'on':'',`aria-label="${n}"`)).join(''):''
 }
-function goBack(){if($('cardAssistant')?.open)return assistant.close();if($('coverPicker')?.open)return $('coverPicker').close();if($('shareDialog')?.open)return $('shareDialog').close();if(backAction)backAction();else if(native)prompt('exit','')}
+function goBack(){if($('pdfReader')?.open)return pdfBooks.close();if($('cardAssistant')?.open)return assistant.close();if($('coverPicker')?.open)return $('coverPicker').close();if($('shareDialog')?.open)return $('shareDialog').close();if(backAction)backAction();else if(native)prompt('exit','')}
 function deckTiles(){
  if(!state.decks.length)return button('Create my first notebook','editDeck()','outline full')
  return state.decks.map(d=>{const a=byDeck(d.id);return tile(d.symbol,coverColor(d),d.name,`${a.length===1?'1 card':a.length+' cards'} · ${directions[d.lang]}`,`listWords('${d.id}')`)}).join('')
@@ -106,13 +107,15 @@ function home(){
  show(`<header><span class="mark">${icon('paw',29)}</span><h1 class="brand">VocPuppy</h1><span class="chip" aria-label="Streak of ${dayCount(streak())}">${icon('fire',17,true)}${dayCount(streak())}</span>${circle('tune','settings()','Settings')}</header>
  <section class="hero"><b>${n>=state.goal?'Goal reached!':'Today’s goal'}</b><h1>${n} <span>of ${cardCount(state.goal)}</span></h1>${track(n,state.goal)}
  ${button((!state.words.length?'Add':count?'Start':'Practice')+icon('go',19),!state.words.length?'editWord()':count?"setupQuiz('today')":"setupQuiz()",'primary')}${puppy()}</section>
- <div class="capture-home">${tile('clipboard',1,'Add from text','Paste text or open an EPUB or TXT file','editWord();openReader()')}</div>
+ <div class="capture-home">${tile('clipboard',1,'Add from text','Paste text or open a PDF, EPUB or TXT file','editWord();openReader()')}</div>
  ${tile('check',2,'My vocabulary',knowledgeCount(state.words),'listWords()')}
  ${tile('cap',4,'Grammar',grammarLessons.length+' lessons · '+grammarCount+' examples','grammarHome()')}
+ <div id="pdfHome">${tile('document',0,'PDF library','Open a PDF or continue reading','pdfBooks.library()')}</div>
  ${heading('Quick review',inboxButton())}
  <div class="grid">${button(icon('star',21,true)+' Favorites · '+state.words.filter(w=>w.star).length,"listWords('','star')",'quick favorites')}
  ${button(icon('bolt',21,true)+' Missed · '+state.words.filter(w=>w.miss).length,"listWords('','miss')",'quick missed')}</div>
  ${heading('My notebooks',button(icon('plus',17)+' New','editDeck()','link'))}${deckTiles()}`,'home',null)
+ pdfBooks.summary()
 }
 function books(){
  activeDeck=''
@@ -238,10 +241,10 @@ function senseFields(w,lang){
  <input id="meaning" value="${esc(w.meaning)}">
  <div class="row translate">${native?button('Translate',"processText()",'link'):''}${button('Google Translate',"lookup()",'link')}</div></details>`
 }
-function editWord(id='',date=day(),seed=null,kind=''){
+function editWord(id='',date=day(),seed=null,kind='',onReturn=null){
  const preferred=deck(activeDeck)||deck(state.lastDeck)||state.decks.find(d=>!d.sample)||state.decks[0]
  const w=word(id)||{date,...seed,deck:seed?.pendingDeck?'':deck(seed?.deck)?.id||preferred?.id||''};photo=w.photo||''
- const back=$('query')?listReturn():page==='calendar'?()=>activity(date):home
+ const back=onReturn||($('query')?listReturn():page==='calendar'?()=>activity(date):home)
  returnView=back
  reader=null
  show(header(id?'Edit card':kind==='copy'?'Duplicate card':kind==='draft'?'Finish draft':'Add card','returnView()',
@@ -262,6 +265,7 @@ function editWord(id='',date=day(),seed=null,kind=''){
  <div class="row">${native?button('Camera',"prompt('camera','')",'outline grow'):''}${button('Gallery',"$('pic').click()",'outline grow')}${button('Remove','setPhoto()','link')}</div>`+
  (id?button('Delete card',`removeWord('${id}')`,'danger full'):''),'',returnView)
  $('term').dataset.editId=id
+ if(kind==='pdf')$('term').dataset.pdf='true'
  if(kind==='draft')$('term').dataset.draftId=seed.id
  if(kind==='copy')$('term').dataset.copy='true'
  syncDirection();renderExampleAudio();previewPattern()
@@ -414,7 +418,8 @@ async function storeWord(id,more=false){
   $('newName').value='';$('newDeck').hidden=true
   resetAfterReading()
   $('saveWord').disabled=false
- }else listWords(w.deck)
+ }else if($('term').dataset.pdf)returnView()
+ else listWords(w.deck)
  toast('Card saved')
 }
 function removeWord(id){if(confirm('Delete this card?')){state.words=state.words.filter(w=>w.id!==id);save();returnView()}}

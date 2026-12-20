@@ -15,7 +15,7 @@ VocPuppy has an English interface and supports English and Spanish study in both
 ## Update an existing installation
 
 1. Open Settings in your current app and export a full JSON backup to a safe location outside the app. In the Spanish interface the option is called **Guardar copia completa**.
-2. Open the signed 0.8.2 APK on the same Android device and choose **Update**. Keep the existing installation. If Android refuses an update, check the signing certificate and version before proceeding.
+2. Open the signed 0.9.0 APK on the same Android device and choose **Update**. Keep the existing installation. If Android refuses an update, check the signing certificate and version before proceeding.
 3. Check your notebooks, inbox and activity. **Settings → Data and backups → Export pre-update backup** saves a copy of the previous data when a snapshot is available.
 
 The app keeps its package ID, entry URL and storage keys. On launch after a version change, it snapshots the saved record before migrating it. The Android marker uses the version name and code. The browser uses the release in storage.js. The latest pre-update snapshot remains available across normal launches. The next update replaces that snapshot. A storage or migration error stops startup to avoid initializing an empty library over existing data.
@@ -23,6 +23,17 @@ The app keeps its package ID, entry URL and storage keys. On launch after a vers
 An in-app snapshot shares the app's local storage. Clearing storage, uninstalling or losing the device can remove both copies. Keep a separate full JSON export. The file is unencrypted and includes photos, notebooks, settings, drafts and review progress. Restoring it replaces the current data after confirmation. CSV imports add vocabulary to a notebook and skip matching senses. Browser and Android stores are separate. Use JSON to move between them.
 
 The legacy version 1 migration keeps personal English–Spanish cards, skips unsupported language pairs and unchanged entries from old built-in packs, and retains events for included cards. It omits old session summaries when some events were excluded. The 0.7 to 0.8 update retains the existing version 2 schema and translates only matching factory sample text.
+
+## PDF library
+
+Open **Home → PDF library → Add PDF** to save an unlocked PDF up to 64 MB. The shelf shows a first-page preview and the last page opened in each document. The most recent document appears under **Continue reading**. With four or more files, you can search by filename.
+
+- Use the arrows to turn pages, or enter a page number and press Enter. The plus and minus controls change the zoom or text size. VocPuppy saves the page, scroll position, view and zoom for each PDF.
+- In **Text view**, tap a word or the first and last words of an expression. **Add card** fills in the selection, its sentence when available, and the filename and page. Save a card or a draft to return to the document. From an existing card form, choose **Open book** and then **Use text**.
+- **Page view** shows illustrations and scanned pages. Text selection needs a PDF text layer. Columns and complex layouts may need editing after selection.
+- Files stay in this app or browser profile. Removing a PDF removes its local copy and position. Your cards and original file remain intact. Vocabulary backups and imports are separate from PDFs. Keep the originals and avoid clearing app or browser storage.
+
+PDF rendering runs offline with Mozilla PDF.js 6.5.438. The generated pdf-assets.js file includes notices, modules, fonts, character maps and image decoders. To reproduce it, download the npm pdfjs-dist-6.5.438.tgz package and run `python3 tools/vendor-pdf.py pdfjs-dist-6.5.438.tgz`. The script checks the package digest. On file URLs, the reader adapts the bundled module for a classic worker.
 
 ## Grammar
 
@@ -48,7 +59,7 @@ Paste the copied text into your AI chat. These buttons only use the clipboard. T
 ## Build your vocabulary
 
 - Save a definition, a translation or both. Add examples one per line. Tap each speaker to play an example. Record the book title, page, article or URL under **Topic, register and source**. Duplicate a card to make a separate editable copy.
-- Use **Add from text** to paste a passage or open an unprotected EPUB or UTF-8 TXT file. Tap the first and last words of an expression. On Android, share text or select text in another app and choose VocPuppy. Save incomplete entries to **Inbox** and finish them later.
+- Use **Add from text** to paste a passage or open a PDF, unprotected EPUB or UTF-8 TXT file. Tap the first and last words of an expression. On Android, share text or select text in another app and choose VocPuppy. Save incomplete entries to **Inbox** and finish them later.
 - **Search Wiktionary** sends the selected term and language to FreeDictionaryAPI.com. Review the definition and attribution. **More dictionaries** links to external dictionaries. Voice output and dictionary services can require a network connection.
 - In **My vocabulary**, check known words, select a level or filter by type, topic and register. Select multiple entries to move, tag or update their level. Edit a notebook to choose its icon and background.
 - Study flashcards, multiple choice, dictation and auto-play. Examples rotate over reviews. **Shadowing** repeats sentences at your chosen speed and pause length without recording your voice. **What would you say?** uses situations and sample replies. **Patterns** takes one gap, as in *Would you mind ___?*, and one fill per line, such as *helping me* or *opening the window*. Optionally add a hint with *Ask for help → helping me*.
@@ -72,12 +83,14 @@ Keep the original .local/huellitas-debug.keystore safe and private. The source a
 
 Run `python3 tools/preview.py` and `python3 tools/serve.py`, then open http://127.0.0.1:8765/ in the same browser profile. The server serves only the bundled HTML. Opening the file directly can use a different storage area.
 
-With Node.js, Playwright, Chromium and Python 3 installed, run the following from the project directory. Set CHROME to a Chromium executable if needed. The upgrade test accepts a path to the prior distribution as an argument and uses an isolated browser profile.
+With Node.js, Playwright, pdf-lib, Chromium and Python 3 installed, run the following from the project directory. Set CHROME to a Chromium executable if needed. The upgrade test accepts a path to the prior distribution as an argument and uses an isolated browser profile.
 
 ```sh
 node tests/browser.cjs
 node tests/sentences.cjs
 node tests/palette.cjs
+node tests/pdf.cjs
+node tests/upgrade.cjs dist/VocPuppy-0.8.2.html
 node tests/upgrade.cjs dist/VocPuppy-0.8.1.html
 node tests/upgrade.cjs dist/VocPuppy-0.7.html
 python3 tests/check_apk.py

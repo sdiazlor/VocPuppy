@@ -101,7 +101,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         });
     }
     @Override public void onPause() {
-        web.evaluateJavascript("if(typeof pauseShadow==='function')pauseShadow()",null);
+        web.evaluateJavascript("if(typeof pauseShadow==='function')pauseShadow();if(typeof pdfBooks!=='undefined')pdfBooks.flush()",null);
         if (ready) voice.stop();
         super.onPause();
     }
