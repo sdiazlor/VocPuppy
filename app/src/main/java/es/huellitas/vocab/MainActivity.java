@@ -17,6 +17,7 @@ import java.util.Locale;
 
 public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
     WebView web;
+    AppUpdates updates;
     TextToSpeech voice;
     ValueCallback<Uri[]> pending;
     String title;
@@ -28,6 +29,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
     public void onCreate(Bundle bundle) {
         super.onCreate(bundle);
+        updates = new AppUpdates(this);
         web = new WebView(this);
         applyTheme(false);
         WebSettings settings = web.getSettings();
@@ -42,6 +44,9 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (pageReady && "es.huellitas.vocab.SHOW_UPDATE".equals(intent.getAction())) {
+            web.evaluateJavascript("updates.focus()",null);
+        }
         receiveText(intent);
     }
     private void receiveText(Intent intent) {
@@ -100,10 +105,19 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             }
         });
     }
+    @Override public void onResume() {
+        super.onResume();
+        updates.resume();
+    }
     @Override public void onPause() {
+        updates.pause();
         web.evaluateJavascript("if(typeof pauseShadow==='function')pauseShadow();if(typeof pdfBooks!=='undefined')pdfBooks.flush()",null);
         if (ready) voice.stop();
         super.onPause();
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code,permissions,results);
+        updates.permissionResult(code);
     }
     public void onBackPressed() { web.evaluateJavascript("goBack()",null); }
     public void onDestroy() {
@@ -128,8 +142,11 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         if (cmd.equals("theme")) applyTheme("dark".equals(value));
         if (cmd.equals("ready")) {
             pageReady = true;
+            updates.check(false);
             deliverText();
         }
+        if (cmd.equals("checkUpdates")) updates.check(true);
+        if (cmd.equals("update")) updates.install();
         if (cmd.equals("copy")) {
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("VocPuppy", value));
         }
@@ -221,7 +238,15 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             } else message("Choose a photo from your gallery");
         }
         if (request==1 && pending!=null) {
-            pending.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,i));
+            ClipData files = result==RESULT_OK && i!=null ? i.getClipData() : null;
+            if (files!=null && files.getItemCount()>0) {
+                java.util.List<Uri> uris = new java.util.ArrayList<>();
+                for (int n=0;n<files.getItemCount();n++) {
+                    Uri uri = files.getItemAt(n).getUri();
+                    if (uri!=null && "content".equals(uri.getScheme())) uris.add(uri);
+                }
+                pending.onReceiveValue(uris.isEmpty()?null:uris.toArray(new Uri[0]));
+            } else pending.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,i));
             pending = null;
         }
         if (request==2 && result==-1 && i!=null && data!=null) {

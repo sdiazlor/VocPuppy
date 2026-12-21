@@ -177,7 +177,11 @@ async function applyBatch(){
   changed++;return next
  })
  submit.disabled=true
- if(await save()===false){state.words=previous;submit.disabled=false;return}
+ const choices=new Map()
+ if(action==='level'||action==='known'){
+  for(const w of state.words)if(ids.has(w.id))choices.set(linked.of(w),levelOf(w))
+ }
+ if(!await linked.persist(choices)){state.words=previous;linked.rebuild();submit.disabled=false;return}
  if(submit===$('bulkApply'))listReturn()()
  toast(changed+' updated'+(skipped?' · '+skipped+' already in the destination':''))
 }
