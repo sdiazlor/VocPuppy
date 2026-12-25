@@ -69,7 +69,7 @@ function grammarHome(resume=false){
  '<select id="grammarGroup" aria-label="Grammar topic" onchange="showLessons()">'+options({'':'All topics',...Object.fromEntries(grammarTopics.map(g=>[g,g]))},group)+'</select></div>'+
  '<p class="sub" id="lessonCount" role="status"></p><div id="lessonList"></div>','home')
  showLessons()
- scrollTo(0,top)
+ root.scrollTo(0,top)
 }
 function showLessons(){
  const query=val('grammarQuery'),group=val('grammarGroup'),q=grammarFind(query)
@@ -86,7 +86,7 @@ function showLessons(){
  }).join('')||empty('No lessons match. Try a different topic or phrase.')
 }
 function openLesson(n){
- if($('lessonList'))grammarView.top=scrollY
+ if($('lessonList'))grammarView.top=root.scrollTop
  const ids=grammarView.results,i=ids[n],l=grammarLessons[i]
  const back=()=>grammarHome(true)
  show(header(l.group,'grammarHome(true)','<small>'+(n+1)+' / '+ids.length+'</small>')+

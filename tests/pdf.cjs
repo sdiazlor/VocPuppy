@@ -83,7 +83,7 @@ async function fixture(name,first){
   await click('Text view');await p.waitForSelector('#pdfText')
   await click('look');await click('after')
   await shot('selected')
-  await click('Add card')
+  await click('Add card');await click('Full editor')
   assert.equal(await p.inputValue('#term'),'look after')
   assert.equal(await p.inputValue('#example'),'Could you look after my dog this weekend?')
   assert.equal(await p.inputValue('#origin'),'Short stories.pdf · p. 2')

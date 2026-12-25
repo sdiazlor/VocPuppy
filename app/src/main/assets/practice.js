@@ -1,7 +1,7 @@
 'use strict'
 const SHADOW=4,SITUATION=5,PATTERN=6
 const practiceHints=[
- 'Examples rotate on each review. Cards without a definition use their translation as the answer.',
+ 'The answer is the definition, translation or example, in that order. Examples rotate on each review.',
  'Choose the meaning that fits the context.',
  'Listen and type the term, then check its meaning and examples.',
  'Examples change on each review. Pause to listen to a sentence.',
@@ -44,10 +44,10 @@ function playLine(i,answer){
  const text=(answer?answerLines(w):rotate(lines(w.example),w.rotation))[i]
  if(text)speak(text,sourceLang(w))
 }
-function exampleBlock(w){
+function exampleBlock(w,skipFirst=false){
  const items=rotate(lines(w.example),w.rotation)
- if(!items.length)return ''
- return '<div class="examples">'+audioLine(items[0],0)+(items.length>1?
+ if(items.length<=(skipFirst?1:0))return ''
+ return '<div class="examples">'+(skipFirst?'':audioLine(items[0],0))+(items.length>1?
   '<details><summary>More examples · '+(items.length-1)+'</summary>'+items.slice(1).map((text,i)=>audioLine(text,i+1)).join('')+'</details>':'')+'</div>'
 }
 function tuckedTranslation(w){

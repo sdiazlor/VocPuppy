@@ -115,18 +115,22 @@ function facets(){return $('facets')?Object.fromEntries(facetIds.map(k=>[k,val(k
 function clearFacets(){for(const key of facetIds)$(key).value='';refresh()}
 function listReturn(){
  const args=[activeDeck,currentFilter,val('query'),val('scope'),facets()]
- return ()=>listWords(...args)
+ const n=visibleRows,y=root.scrollTop
+ return ()=>{listWords(...args);if(n>50)refresh(n);root.scrollTo(0,y)}
 }
 function batchMarkup(){
  return `<section class="box batch" id="batch" hidden>
- <div class="row"><b id="batchCount" class="grow"></b>${button('Select all','selectMatches()','link','id="allMatches"')}</div>
+ ${select('Select from','batchSource',{'':'All notebooks',...deckNames()},activeDeck,'onchange="refresh()"')}
+ <div class="row"><b id="batchCount" role="status" class="grow"></b>${button('Select all','selectMatches()','link','id="allMatches"')}</div>
  ${select('Action','bulkAction',{known:'Mark as known',level:'Change level',move:'Move to notebook',tag:'Add tags'},'known','onchange="batchOptions()"')}
  <div id="batchExtra"></div>
+ ${button('Move or copy to notebooks','cardTools.organize(new Set(batch))','soft full','id="batchOrganize"')}
  <div class="grid">${button('Cancel','toggleBatch()','outline')}${button('Apply','applyBatch()','soft','id="bulkApply"')}</div></section>`
 }
 function toggleBatch(){
  batch=batch?null:new Set()
  $('batch').hidden=!batch
+ $('batchSource').value=activeDeck
  $('batchButton').textContent=batch?'Done selecting':'Select'
  $('studyList').hidden=!!batch
  refresh(visibleRows)
@@ -134,13 +138,15 @@ function toggleBatch(){
 function batchOptions(){
  const action=val('bulkAction')
  $('batchExtra').innerHTML=action==='tag'?field('New tags','bulkTags','','placeholder="Travel, summer"'):
-  action==='move'?select('Destination notebook','bulkDeck',deckNames(),state.decks.find(d=>d.id!==activeDeck)?.id):
+  action==='move'?select('Destination notebook','bulkDeck',deckNames(),orderedDecks().find(d=>d.id!==activeDeck)?.id):
   action==='level'?select('Level','bulkLevel',levels,'recognize'):''
 }
-function batchCount(){
- $('batchCount').textContent=batch.size+' selected'
+function batchCount(visible=matches()){
+ $('batchOrganize').disabled=!batch.size
+ const hidden=batch.size-visible.filter(w=>batch.has(w.id)).length
+ $('batchCount').textContent=batch.size+' selected'+(hidden?' · '+hidden+' outside this view':'')
  $('bulkApply').disabled=!batch.size
- $('allMatches').textContent=batch.size===matches().length&&batch.size?'Deselect all':'Select all'
+ $('allMatches').textContent=visible.length&&visible.every(w=>batch.has(w.id))?'Deselect matches':'Select all'
 }
 function pickCard(id){
  if(batch.has(id))batch.delete(id);else batch.add(id)
@@ -149,7 +155,8 @@ function pickCard(id){
 }
 function selectMatches(){
  const all=matches()
- batch=new Set(batch.size===all.length?[]:all.map(w=>w.id))
+ const remove=all.every(w=>batch.has(w.id))
+ for(const w of all)if(remove)batch.delete(w.id);else batch.add(w.id)
  refresh(visibleRows)
 }
 async function applyBatch(){
