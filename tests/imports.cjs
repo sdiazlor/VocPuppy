@@ -14,7 +14,7 @@ const file=(name,text,mimeType='text/csv')=>({name,buffer:Buffer.from(text),mime
   const click=name=>p.getByRole('button',{name,exact:true}).first().click(),ev=expr=>p.evaluate(expr)
   const shot=async n=>{if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/'+n+'.png'})}
   const repo='https://github.com/sdiazlor/VocPuppy'
-  let latest='0.11.0',checks=0
+  let latest='0.12.0',checks=0
   await p.route('https://api.github.com/**',r=>{
    checks++
    if(!latest)return r.abort()
@@ -78,7 +78,7 @@ const file=(name,text,mimeType='text/csv')=>({name,buffer:Buffer.from(text),mime
   await shot('shelf')
   const read=async name=>p.locator('.pdfOpen').filter({hasText:name}).click()
   await read('Three');await p.waitForSelector('#pdfText')
-  await click('Next PDF page');await p.waitForFunction(()=>$('pdfNumber').value==='2')
+  await click('Next page');await p.waitForFunction(()=>$('pdfNumber').value==='2')
   await ev('goBack()');await read('Two');await p.waitForSelector('#pdfText')
   assert.match(await p.textContent('#pdfText'),/piece of cake/)
   await ev('goBack()');await read('One');await p.waitForSelector('#pdfCanvas')
@@ -87,13 +87,13 @@ const file=(name,text,mimeType='text/csv')=>({name,buffer:Buffer.from(text),mime
   await p.waitForFunction(()=>$('pdfNumber').value==='2')
   await p.addInitScript(()=>{window.calls=[];window.prompt=(cmd,arg)=>{calls.push(cmd);return ''}})
   await p.goto(url+'?android');await p.waitForSelector('.hero')
-  await ev("updates.receive('available','0.11.0')")
+  await ev("updates.receive('available','0.12.0')")
   await shot('native')
   await click('Update')
   assert.equal(await ev('calls.at(-1)'),'update')
-  await ev("updates.receive('downloading','0.11.0')")
+  await ev("updates.receive('downloading','0.12.0')")
   assert.equal(await p.isDisabled('#updateNotice button'),true)
-  await ev("updates.receive('failed','0.11.0')");await click('Retry')
+  await ev("updates.receive('failed','0.12.0')");await click('Retry')
   await ev("updates.receive('current','')")
   assert.equal(await p.isVisible('#updateNotice'),false)
   assert.deepEqual(errors,[])

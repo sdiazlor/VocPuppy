@@ -40,7 +40,7 @@ function readDraft(raw,term) {
   return senses.map(s=>{
     if(!s||typeof s!=='object'||Array.isArray(s))throw Error("Check the structure of each meaning.");
     const draft={term:term.trim(),pos:clean(s.pos||s.type),definition:clean(s.definition),example:clean(s.examples||s.example),meaning:clean(s.translation||s.meaning),syn:clean(s.synonyms||s.syn,', '),related:clean(s.related,', '),gender:clean(s.gender),topic:clean(s.topic),register:clean(s.register),tags:clean(s.tags,', '),notes:clean(s.notes),situation:clean(s.situation),responses:clean(s.responses),pattern:clean(s.pattern),variants:clean(s.variants)};
-    if(!draft.definition||!draft.example)throw Error("Each meaning needs a definition and an example sentence.");
+    if(!gloss(draft))throw Error("Each meaning needs an example, definition or translation.");
     draft.pos=typeKey(draft.pos)
     draft.register=norm(draft.register)
     if(!Object.hasOwn(registers,draft.register))draft.register=''
@@ -159,7 +159,7 @@ function review(){
  }
  notice('Check the suggestions before applying them. Existing values are unchecked.')
  $('agentSetup').open=$('agentManual').open=false
- panel.innerHTML=select('Choose a meaning','agentSense',Object.fromEntries(panel.senses.map((s,i)=>[i,(i+1)+'. '+s.definition.slice(0,68)])),0,'onchange="assistant.preview()"')+
+ panel.innerHTML=select('Choose a meaning','agentSense',Object.fromEntries(panel.senses.map((s,i)=>[i,(i+1)+'. '+gloss(s).slice(0,68)])),0,'onchange="assistant.preview()"')+
  '<div id="agentChoices"></div>'+button('Apply selected fields','assistant.apply()','primary full')
  preview()
  $('agentSense').focus()

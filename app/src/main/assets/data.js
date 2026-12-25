@@ -20,8 +20,11 @@ function typeKey(pos=''){
  return Object.keys(types).find(k=>norm(types[k])===key)||pos
 }
 const typeLabel=pos=>Object.hasOwn(types,typeKey(pos))?types[typeKey(pos)]:pos
-const gloss=w=>w.definition||w.meaning||''
+const exampleOnly=w=>!w.definition&&!w.meaning
+const gloss=w=>w.definition||w.meaning||lines(w.example)[0]||''
 function senseKey(w,lang){
+ // A different sentence can teach a different use of the same term.
+ if(exampleOnly(w))return JSON.stringify(['example',lang,norm(w.term),lines(w.example).map(norm)])
  // Old two-column cards are still equivalent in either direction.
  if(!w.definition)return JSON.stringify(lang==='en'?[norm(w.term),norm(w.meaning)]:[norm(w.meaning),norm(w.term)])
  return JSON.stringify([lang,norm(w.term),typeKey(w.pos),norm(w.definition)])
@@ -104,7 +107,7 @@ function parseCsv(src){
  let headers=csvColumns
  if(/^(word|palabra|term|término)$/i.test(rows[0][0])){
   const keys=rows.shift().map(norm)
-  if(keys.some(k=>['definition','meaning','translation',...practiceFields].includes(k))){
+  if(keys.some(k=>['definition','meaning','translation','example',...practiceFields].includes(k))){
    headers=keys.map((k,i)=>!i?'term':k==='definitionlang'?'definitionLang':k==='translation'?'meaning':k)
   }
  }
@@ -112,7 +115,7 @@ function parseCsv(src){
  return rows.map(r=>{
   const get=k=>r[headers.indexOf(k)]||''
   const w=Object.fromEntries(columns.map(k=>[k,get(k)]))
-  if(!w.term||!gloss(w))throw Error('Each row needs a term and a definition or translation')
+  if(!w.term||!gloss(w))throw Error('Each row needs a term and an example, definition or translation')
   if(!/^\d{4}-\d\d-\d\d$/.test(w.date))w.date=day()
   if(w.definitionLang&&!Object.hasOwn(languages,w.definitionLang))throw Error('Invalid definition language')
   markLevel(w,/^(1|true|yes|sí|si)$/i.test(get('known'))?'mastered':w.level||'new')

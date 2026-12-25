@@ -70,9 +70,9 @@ const pdfBooks=(()=>{
   try{
    const p=JSON.parse(localStorage.getItem(resumeKey+m.id))
    if(p?.last>m.last&&Number.isInteger(p.page)&&p.page>0&&p.page<=m.pages){
-    const {page,text,zoom,font,x,y,last}=p
+    const {page,text,zoom,font,x,y,last,cascade}=p
     if(typeof text==='boolean'&&[zoom,font,x,y].every(Number.isFinite))
-     Object.assign(m,{page,text,zoom,font,x,y,last})
+     Object.assign(m,{page,text,zoom,font,x,y,last,cascade})
    }
   }catch{}
   return m
@@ -224,7 +224,9 @@ const pdfBooks=(()=>{
     <div class="grow"><h1 id="pdfTitle">Opening PDF…</h1><small id="pdfStatus" role="status">Loading…</small></div>
     ${button('Text view','pdfBooks.toggle()','soft','id="pdfToggle" disabled')}</header>
    <div id="pdfPane" tabindex="0" aria-label="Document page"></div>
-   <div id="pdfSelection" class="row" hidden><span id="pdfHint" class="grow"></span>
+   <section id="quickCard" aria-label="New card" hidden></section>
+   <div id="pdfSelection"  class="row" hidden><span id="pdfHint" class="grow"></span>
+    ${button('Cascade','pdfBooks.cascade()','outline','id="pdfFlow" aria-label="Cascade" aria-pressed="false"')}
     ${button('Clear','pdfBooks.clear()','link','id="pdfClear" hidden')}
     ${button('Add card','pdfBooks.addCard()','primary','id="pdfCard" disabled')}</div>
    <div id="pdfBar" hidden>
@@ -234,9 +236,9 @@ const pdfBooks=(()=>{
     <span class="grow"></span>
     ${circle('minus','pdfBooks.zoom(-1)','Zoom out')}${circle('plus','pdfBooks.zoom(1)','Zoom in')}
    </div>`
-  d.oncancel=e=>{e.preventDefault();close()}
+  d.oncancel=e=>{e.preventDefault();goBack()}
   d.onkeydown=e=>{
-   if(e.target.tagName==='INPUT'||!current?.ready)return
+   if(!$('quickCard').hidden||e.target.closest('input,textarea,select')||!current?.ready)return
    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
   }
   clearTimeout(toastTimer)
@@ -248,7 +250,7 @@ const pdfBooks=(()=>{
  async function open(id,file){
   if(!db)return toast(unavailable)
   if(current)return
-  const session=current={dialog:readerDialog(),editor:$('term'),ready:false}
+  const session=current={dialog:readerDialog(),editor:$('term'),ready:false,jobs:new Set()}
   try{
    const data=file?await file.arrayBuffer():await read(fileKey+id)
    if(!data)throw Error()
@@ -264,13 +266,17 @@ const pdfBooks=(()=>{
    if(prior?.format){
     session.passages={text:data,starts:passageStarts(data)}
     session.dialog.setAttribute('aria-label','Book reader')
+    session.dialog.querySelector('header button').setAttribute('aria-label','Close book')
+    const buttons=$('pdfBar').querySelectorAll('button')
+    buttons[0].setAttribute('aria-label','Previous page')
+    buttons[1].setAttribute('aria-label','Next page')
    }else await loadPdf(session,prior?data:data.slice(0))
    if(session!==current)return
    const m=session.meta=prior||{id,name:file.name,pages:session.doc.numPages,page:1,text:false,zoom:0,font:0,x:0,y:0,last:Date.now()}
    $('pdfTitle').textContent=title(m)
    $('pdfNumber').max=m.pages
    $('pdfTotal').textContent='/ '+m.pages
-   $('pdfPane').onscroll=()=>schedule(session)
+   $('pdfPane').onscroll=()=>{follow(session);schedule(session)}
    await display(session,m.page,m.text)
    if(session!==current)return
    if(!prior){
@@ -282,7 +288,7 @@ const pdfBooks=(()=>{
    }
    session.ready=true
    controls(session)
-   restore($('pdfPane'),m)
+   restore($('pdfPane'),m);follow(session)
    savePosition(session)
   }catch(error){
    if(session!==current)return
@@ -302,12 +308,18 @@ const pdfBooks=(()=>{
   return thumb.toDataURL('image/jpeg',.76)
  }
  function position(pane){
+  if(current.strip){
+   const slot=visiblePage(current)
+   return {page:+slot.dataset.page,x:pane.scrollLeft/Math.max(1,pane.scrollWidth-pane.clientWidth),
+    y:(pane.scrollTop-slot.offsetTop)/Math.max(1,slot.offsetHeight)}
+  }
   return {x:pane.scrollLeft/Math.max(1,pane.scrollWidth-pane.clientWidth),
           y:pane.scrollTop/Math.max(1,pane.scrollHeight-pane.clientHeight)}
  }
  function restore(pane,m){
   pane.scrollLeft=m.x*(pane.scrollWidth-pane.clientWidth)
-  pane.scrollTop=m.y*(pane.scrollHeight-pane.clientHeight)
+  const slot=current.strip?.children[(m.page||current.meta.page)-1]
+  pane.scrollTop=slot?slot.offsetTop+m.y*slot.offsetHeight:m.y*(pane.scrollHeight-pane.clientHeight)
  }
  function schedule(s){
   if(current!==s||!s.ready||s.busy||s.timer)return
@@ -324,13 +336,13 @@ const pdfBooks=(()=>{
   Object.assign(m,position($('pdfPane')),{last:Date.now()})
   const key=resumeKey+m.id
   if(checkpoint){
-   const {page,text,zoom,font,x,y,last}=m
-   try{localStorage.setItem(key,JSON.stringify({page,text,zoom,font,x,y,last}))}catch{}
+   const {page,text,zoom,font,x,y,last,cascade}=m
+   try{localStorage.setItem(key,JSON.stringify({page,text,zoom,font,x,y,last,cascade}))}catch{}
   }
   // Check existence inside the transaction so another tab cannot resurrect a removed PDF.
   const snapshot={...m}
   const version=s.saving=uid()
-  $('pdfStatus').textContent='Saving…'
+  if(checkpoint)$('pdfStatus').textContent='Saving…'
   transaction(true,store=>{
    const check=store.count(metaKey+m.id)
    check.onsuccess=()=>{
@@ -341,7 +353,7 @@ const pdfBooks=(()=>{
    try{
     if(JSON.parse(localStorage.getItem(key))?.last<=snapshot.last)localStorage.removeItem(key)
    }catch{}
-   if(s===current&&s.saving===version&&!s.busy)$('pdfStatus').textContent='Position saved'
+   if(s===current&&s.saving===version&&!s.busy&&$('pdfStatus').textContent!=='Position saved')$('pdfStatus').textContent='Position saved'
   }).catch(()=>{
    if(s===current)$('pdfStatus').textContent='Position not saved'
    else toast('Could not save your reading position')
@@ -354,7 +366,7 @@ const pdfBooks=(()=>{
   current=null
   document.body.append($('toast'))
   s.dialog.close();s.dialog.remove()
-  s.render?.cancel()
+  for(const task of s.jobs)task.cancel()
   if(s.task)s.task.destroy().catch(()=>{}).finally(()=>releaseWorker(s.worker))
   else releaseWorker(s.worker)
   refreshShelf()
@@ -366,16 +378,21 @@ const pdfBooks=(()=>{
   $('pdfToggle').textContent=m.text?'Page view':'Text view'
   $('pdfToggle').hidden=!!m.format
   $('pdfToggle').disabled=s.busy
-  $('pdfNumber').value=m.page
   $('pdfNumber').disabled=s.busy
   buttons[0].disabled=s.busy||m.page===1
   buttons[1].disabled=s.busy||m.page===m.pages
   buttons[2].disabled=s.busy||level===(m.text?-1:0)
   buttons[3].disabled=s.busy||level===4
-  $('pdfSelection').hidden=!m.text||!s.words||s.busy
+  $('pdfSelection').hidden=s.busy
+  $('pdfFlow').setAttribute('aria-pressed',String(!!m.cascade))
+  $('pdfFlow').hidden=!!s.selection
+  if(!$('pdfNumber').matches(':focus'))$('pdfNumber').value=m.page
  }
  function applyZoom(m){
-  if(m.text)$('pdfText').style.fontSize=(18+m.font*2)+'px'
+  if(current.strip){
+   current.strip.style.width=m.text?'100%':(100+m.zoom*50)+'%'
+   current.strip.style.fontSize=(18+m.font*2)+'px'
+  }else if(m.text)$('pdfText').style.fontSize=(18+m.font*2)+'px'
   else $('pdfCanvas').style.width=(100+m.zoom*50)+'%'
  }
  function zoom(delta){
@@ -383,14 +400,246 @@ const pdfBooks=(()=>{
   if(!s?.ready||s.busy)return
   const m=s.meta,pane=$('pdfPane'),key=m.text?'font':'zoom',before=position(pane)
   m[key]=Math.max(m.text?-1:0,Math.min(4,m[key]+delta))
-  applyZoom(m);restore(pane,before);controls(s);flush()
+  applyZoom(m);restore(pane,before);controls(s);follow(s)
+  if(!$('quickCard').hidden)zoomButtons(s)
+  flush()
  }
- async function display(s,page,text){
-  const m=s.meta,pane=$('pdfPane')
-  const offset=page===m.page?position(pane):{x:0,y:0}
-  s.busy=true
-  if(s.ready)controls(s)
-  $('pdfStatus').textContent='Opening page '+page+'…'
+// Page offsets are local to the visible page. Replacing a placeholder above
+ // it must not change the reader's location, even with mixed page sizes.
+ function visiblePage(s){
+  const pane=$('pdfPane'),items=s.strip.children
+  let lo=0,hi=items.length-1
+  while(lo<hi){
+   const mid=(lo+hi+1)>>1
+   if(items[mid].offsetTop<=pane.scrollTop+1)lo=mid
+   else hi=mid-1
+  }
+  return items[lo]
+ }
+ function follow(s){
+  if(!s.strip||!s.ready||s.busy||current!==s)return
+  const page=+visiblePage(s).dataset.page
+  if(page!==s.meta.page){
+   s.meta.page=page
+   if(document.activeElement!==$('pdfNumber'))controls(s)
+  }
+  fillPages(s)
+ }
+ function mount(slot,result){
+  const {content,words}=result
+  content.removeAttribute('id')
+  slot.style.height=''
+  slot.classList.add('loaded')
+  slot.words=words
+  if(!$('quickCard').hidden&&content.classList.contains('pageText'))setSelectable(content,false)
+  slot.replaceChildren(content)
+ }
+ async function fillPages(s){
+  if(s.loading||!s.strip||s.busy||current!==s)return
+  const strip=s.strip,pane=$('pdfPane')
+  s.loading=true
+  try{
+   while(current===s&&strip===s.strip&&!s.busy){
+    const first=visiblePage(s),index=+first.dataset.page-1
+    let end=index
+    while(end+1<strip.children.length&&strip.children[end+1].offsetTop<pane.scrollTop+pane.clientHeight)end++
+    const low=Math.max(0,index-1),high=Math.min(strip.children.length-1,end+1)
+    for(const slot of strip.querySelectorAll('.loaded')){
+     const n=+slot.dataset.page-1
+     if(n>=low&&n<=high||slot.contains(document.activeElement))continue
+     if(s.selection?.page===n+1)clear()
+     slot.style.height=slot.offsetHeight+'px'
+     slot.classList.remove('loaded')
+     slot.words=''
+     slot.replaceChildren()
+    }
+    let slot
+    for(let i=index;i<=high;i++)if(!strip.children[i].firstChild){slot=strip.children[i];break}
+    if(!slot&&!strip.children[low].firstChild)slot=strip.children[low]
+    if(!slot)return
+    let result
+    try{result=await renderPage(s,+slot.dataset.page,s.meta.text)}
+    catch{
+     const content=document.createElement('p')
+     content.className='empty'
+     content.textContent='Could not load this page. Try opening it in single-page mode.'
+     result={content,words:''}
+    }
+    if(!result||current!==s||strip!==s.strip||s.busy)return
+    const anchor=visiblePage(s),top=anchor.offsetTop
+    mount(slot,result)
+    pane.scrollTop+=anchor.offsetTop-top
+   }
+  }finally{
+   s.loading=false
+   if(current===s&&strip!==s.strip&&s.strip&&!s.busy)fillPages(s)
+  }
+ }
+ function waterfall(s,result){
+  const strip=document.createElement('div')
+  strip.className='pageStrip'
+  strip.style.setProperty('--estimated-height',Math.max(180,$('pdfPane').clientHeight)+'px')
+  const m=s.meta
+  for(let i=1;i<=m.pages;i++){
+   const slot=document.createElement('div')
+   slot.className='flowItem'
+   slot.dataset.page=i
+   slot.setAttribute('role','group')
+   slot.setAttribute('aria-label','Page '+i)
+   strip.append(slot)
+  }
+  mount(strip.children[m.page-1],result)
+  return strip
+ }
+ function cascade(){
+  const s=current
+  if(!s?.ready||s.busy)return
+  change(s.meta.page,s.meta.text,!s.meta.cascade)
+ }
+
+ const heightKey='vocpuppy.reader.cardHeight'
+ function preferredHeight(){
+  try{
+   const n=Number(localStorage.getItem(heightKey))
+   if(n>=25&&n<=75)return Math.round(n)
+  }catch{}
+  return 53
+ }
+ // Preserve the actual offset into the visible page. A percentage of the
+ // whole scroll range would shift the book whenever the panel moves.
+ function keepPage(s,update){
+  const pane=$('pdfPane'),slot=s.strip&&visiblePage(s)
+  const left=pane.scrollLeft,top=pane.scrollTop-(slot?.offsetTop||0)
+  update()
+  pane.scrollLeft=left
+  pane.scrollTop=(slot?.offsetTop||0)+top
+  follow(s)
+ }
+ function setHeight(value){
+  const panel=$('quickCard'),slider=$('cardHeight')
+  slider.value=value
+  const size=slider.value+'%'
+  slider.setAttribute('aria-valuetext',size+' of screen')
+  $('heightValue').textContent=size
+  keepPage(current,()=>panel.style.setProperty('--capture-height',size))
+ }
+ function bindHeight(){
+  const slider=$('cardHeight'),handle=$('cardGrip')
+  const remember=()=>{try{localStorage.setItem(heightKey,slider.value)}catch{}}
+  slider.oninput=()=>setHeight(slider.value)
+  slider.onchange=remember
+  handle.onpointerdown=e=>{
+   if(e.button!==0||!e.isPrimary)return
+   handle.setPointerCapture(e.pointerId)
+   const start=e.clientY,initial=+slider.value,height=current.dialog.clientHeight
+   handle.onpointermove=event=>{
+    if(event.pointerId===e.pointerId)setHeight(initial+100*(start-event.clientY)/height)
+   }
+  }
+  handle.onlostpointercapture=()=>{handle.onpointermove=null;remember()}
+  setHeight(preferredHeight())
+ }
+ function zoomButtons(s){
+  const level=s.meta.text?s.meta.font:s.meta.zoom
+  $('quickZoom').textContent=s.meta.text?(18+level*2)+' px':(100+level*50)+'%'
+  $('quickOut').disabled=level===(s.meta.text?-1:0)
+  $('quickIn').disabled=level===4
+ }
+ // Keep book text available to screen readers while typing, without
+ // placing every single word in the tab order ahead of the card.
+ function setSelectable(section,enabled){
+  for(const token of section.querySelectorAll('.token'))token.disabled=!enabled
+ }
+ function quick(){
+  const s=current,m=s.meta,selected=s.selection
+  const panel=$('quickCard')
+  if(!panel.hidden)return
+  const dest=deck(state.lastDeck)||orderedDecks().find(d=>!d.sample)||state.decks[0]
+  const page=selected?.page||m.page
+  s.quickOrigin=m.name+' · p. '+page
+  panel.innerHTML=`<div class="splitTools">
+    <div id="cardGrip" aria-hidden="true"></div>
+    <div class="row">
+     ${button(icon('minus',19),'pdfBooks.zoom(-1)','circle','id="quickOut" aria-label="Zoom out"')}
+     <span id="quickZoom" aria-live="polite"></span>
+     ${button(icon('plus',19),'pdfBooks.zoom(1)','circle','id="quickIn" aria-label="Zoom in"')}
+     <label for="cardHeight">Card height <span id="heightValue" aria-hidden="true"></span></label>
+     <input type="range" min="25" max="75" step="1" id="cardHeight" aria-label="Card height">
+    </div>
+   </div>
+   <div id="quickBody"><div id="quickFields">
+    <div class="row"><b class="grow">Card · p. ${page}</b>
+     ${s.editor?'':button('Full editor','pdfBooks.expandQuick()','link')}
+     ${button('Cancel','pdfBooks.hideQuick()','link')}</div>
+    ${field('Word or expression','quickTerm',selected?.term||'','required')}
+    <label>Example in context<textarea id="quickExample" rows="2" placeholder="Use this as the answer">${esc(selected?.example||'')}</textarea></label>
+    ${field('Definition','quickDefinition','','placeholder="Optional with an example"')}
+    <div class="grid">${select('Language','quickLang',languages,dest?.lang||'en')}
+     ${select('Notebook','quickDeck',deckNames(),dest?.id)}</div>
+    ${dest?'':'<p>Create a notebook later to finish this draft.</p>'}
+   </div>
+   <div class="grid quickActions">${button('Save draft','pdfBooks.saveQuick(true)','soft')}
+     ${button('Save card','pdfBooks.saveQuick(false)','primary',dest?'':'disabled')}</div>
+   </div>`
+  const setLang=()=>{$('quickTerm').lang=$('quickExample').lang=val('quickLang')}
+  $('quickLang').onchange=setLang
+  setLang()
+  const token=selected&&s.dialog.querySelector('.token.selected')
+  keepPage(s,()=>{
+   panel.hidden=false
+   s.dialog.classList.add('capturing')
+  })
+  bindHeight()
+  zoomButtons(s)
+  for(const section of $('pdfPane').querySelectorAll('.pageText'))setSelectable(section,false)
+  if(token)token.scrollIntoView({block:'nearest',inline:'nearest'})
+  s.initialQuick=JSON.stringify(quickData())
+  if(selected)$('cardHeight').focus({preventScroll:true})
+  else $('quickTerm').focus({preventScroll:true})
+ }
+ function quickData(){
+  const lang=val('quickLang')
+  return {term:val('quickTerm'),definition:val('quickDefinition'),example:val('quickExample'),
+   origin:current.quickOrigin,lang,definitionLang:lang,deck:val('quickDeck')}
+ }
+ function expandQuick(){
+  const data=quickData(),id=current.meta.id
+  close()
+  editWord('',day(),data,'pdf',()=>{library();open(id)})
+ }
+ function hideQuick(saved=false){
+  const s=current,panel=$('quickCard')
+  if(panel.inert)return
+  if(!saved&&JSON.stringify(quickData())!==s.initialQuick&&!confirm('Discard this unsaved card?'))return
+  keepPage(s,()=>{
+   panel.hidden=true
+   s.dialog.classList.remove('capturing')
+   panel.replaceChildren()
+   for(const section of $('pdfPane').querySelectorAll('.pageText'))setSelectable(section,true)
+   if(saved)clear()
+  })
+  $('pdfCard').focus({preventScroll:true})
+  flush()
+ }
+ async function saveQuick(draft){
+  const s=current,w={...quickData(),id:uid(),date:day(),level:'new',known:false}
+  if(!w.term){$('quickTerm').focus();return toast('Enter a word or expression')}
+  if(!draft&&!gloss(w)){$('quickExample').focus();return toast('Add an example or definition, or save a draft.')}
+  if(!draft&&!w.deck)return toast('Choose a notebook or save a draft.')
+  if(!draft&&byDeck(w.deck).some(x=>senseKey(x,sourceLang(x))===senseKey(w,w.lang)))return toast('This card is already in the notebook')
+  const target=draft?'inbox':'words',previous=state[target],last=state.lastDeck
+  state[target]=draft?[w,...previous]:[...previous,w]
+  if(w.deck)state.lastDeck=w.deck
+  $('quickCard').inert=true
+  const ok=draft?await save():await linked.persist()
+  if(!ok){state[target]=previous;state.lastDeck=last;linked.rebuild()}
+  if(s!==current)return
+  $('quickCard').inert=false
+  if(ok){hideQuick(true);toast(draft?'Saved to inbox':'Card saved')}
+ }
+
+ async function renderPage(s,page,text){
+  const pane=$('pdfPane')
   const pdfPage=s.passages?null:await s.doc.getPage(page)
   if(current!==s)return
   let content,words=''
@@ -413,21 +662,37 @@ const pdfBooks=(()=>{
    const scale=Math.min(Math.max(1350,pane.clientWidth*2)/width,4096/Math.max(width,height),Math.sqrt(4500000/(width*height)))
    const viewport=pdfPage.getViewport({scale})
    content.width=Math.ceil(viewport.width);content.height=Math.ceil(viewport.height)
-   s.render=pdfPage.render({canvas:content,viewport,background:'#fff'})
-   await s.render.promise
+   const task=pdfPage.render({canvas:content,viewport,background:'#fff'})
+   s.jobs.add(task)
+   try{await task.promise}finally{s.jobs.delete(task)}
    if(current!==s)return
-   s.render=null
+
   }
   pdfPage?.cleanup()
-  Object.assign(m,{page,text})
-  s.words=words
-  pane.replaceChildren(content)
+
+  return {content,words}
+ }
+ async function display(s,page,text,cascade=!!s.meta.cascade){
+  const m=s.meta,pane=$('pdfPane')
+  const offset=page===m.page&&s.ready?position(pane):{x:0,y:0}
+  s.busy=true
+  if(s.ready)controls(s)
+  $('pdfStatus').textContent='Opening page '+page+'…'
+  const result=await renderPage(s,page,text)
+  if(current!==s)return
+  Object.assign(m,{page,text,cascade})
+  s.words=result.words
+  s.strip=cascade?waterfall(s,result):null
+  pane.replaceChildren(s.strip||result.content)
   applyZoom(m)
   clear()
   s.busy=false
-  if(s.ready){controls(s);restore(pane,offset)}
+  if(s.ready){
+   controls(s);restore(pane,{...offset,page})
+   if(cascade)fillPages(s)
+  }
  }
- async function change(page,text){
+ async function change(page,text,cascade){
   const s=current
   if(!s?.ready||s.busy)return
   if(!Number.isInteger(page)||page<1||page>s.meta.pages){
@@ -436,13 +701,13 @@ const pdfBooks=(()=>{
   }
   flush(false)
   try{
-   await display(s,page,text)
+   await display(s,page,text,cascade)
    if(current!==s)return
    savePosition(s)
   }catch{
    if(current!==s)return
-   s.busy=false;s.render=null
-   controls(s)
+   s.busy=false
+   controls(s);follow(s)
    $('pdfStatus').textContent='Could not load this page'
   }
  }
@@ -451,14 +716,14 @@ const pdfBooks=(()=>{
  function step(n){change(current.meta.page+n,current.meta.text)}
  function textPage(text){
   const section=document.createElement('section')
-  section.id='pdfText'
+  section.id='pdfText';section.className='pageText'
   if(!text){
    section.innerHTML='<p class="empty">This page has no selectable text. Use Page view to read a scan or illustration.</p>'
    return section
   }
   section.onclick=e=>{
    const token=e.target.closest('.token')
-   if(token)selectWord(token)
+   if(token&&$('quickCard').hidden)selectWord(token)
   }
   let last=0,html=''
   for(const match of text.matchAll(/[\p{L}\p{M}\p{N}]+(?:['’‐‑-][\p{L}\p{M}\p{N}]+)*/gu)){
@@ -473,45 +738,46 @@ const pdfBooks=(()=>{
   const s=current
   s.anchor=s.selection=null
   s.dialog.querySelectorAll('.token.selected').forEach(el=>{el.classList.remove('selected');el.setAttribute('aria-pressed','false')})
-  $('pdfHint').textContent='Tap a word, or the first and last words of a phrase.'
+  $('pdfHint').textContent=s.meta.text?'Tap the first and last words.':'Type as you read.'
+  $('pdfFlow').hidden=false
   $('pdfClear').hidden=true
-  $('pdfCard').disabled=true
-  $('pdfCard').textContent=s.editor?'Use text':'Add card'
+  $('pdfCard').disabled=false
+  $('pdfCard').textContent='Add card'
  }
  function selectWord(el){
-  const s=current,first=s.anchor
+  const s=current,slot=el.closest('.flowItem'),page=slot?+slot.dataset.page:s.meta.page
+  const first=s.anchor?.page===page?s.anchor:null
   const start=+el.dataset.start,end=+el.dataset.end
   const a=Math.min(first?.start??start,start),b=Math.max(first?.end??end,end)
   clear()
   if(b-a>900){$('pdfHint').textContent='Choose a shorter passage.';return}
-  if(!first)s.anchor={start,end}
-  for(const token of $('pdfText').querySelectorAll('.token')){
+  if(!first)s.anchor={start,end,page}
+  for(const token of el.closest('.pageText').querySelectorAll('.token')){
    if(+token.dataset.start>=b)break
    if(+token.dataset.end>a){token.classList.add('selected');token.setAttribute('aria-pressed','true')}
   }
-  s.selection=selectedPhrase(s.words,a,b)
+  s.selection={...selectedPhrase(slot?slot.words:s.words,a,b),page}
+  $('pdfFlow').hidden=true
+  $('pdfCard').textContent=s.editor?'Use text':'Add card'
   $('pdfHint').textContent=s.selection.term
   $('pdfClear').hidden=false
   $('pdfCard').disabled=false
  }
  function addCard(){
   const s=current
-  if(!s?.selection||s.busy||!s.ready)return
-  const {term,example}=s.selection,{id,page,name}=s.meta
+  if(!s?.ready||s.busy)return
+  if(!s.selection||!s.editor)return quick()
+  const {term,example,page}=s.selection,{name}=s.meta
   const origin=name+' · p. '+page
-  if(s.editor&&[val('term'),val('definition'),val('meaning'),val('example'),val('origin')].some(Boolean)&&
+  if([val('term'),val('definition'),val('meaning'),val('example'),val('origin')].some(Boolean)&&
     !confirm('Replace the current term, definition, translation, example and source with this selection?'))return
   close()
-  if(s.editor){
-   closeReader()
-   fillSelection(term,example)
-   $('origin').value=origin;$('sourceFields').open=true
-   $('term').scrollIntoView({block:'center'})
-  }else{
-   editWord('',day(),{term,example,origin},'pdf',()=>{library();open(id)})
-  }
+  closeReader()
+  fillSelection(term,example)
+  $('origin').value=origin;$('sourceFields').open=true
+  $('term').scrollIntoView({block:'center'})
  }
  window.addEventListener('pagehide',()=>flush())
  document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()})
- return {summary,library,open,importFile,importFiles,close,remove,flush,jump,step,toggle,zoom,clear,addCard}
+ return {summary,library,open,importFile,importFiles,close,remove,flush,jump,step,toggle,zoom,clear,addCard,cascade,hideQuick,saveQuick,expandQuick}
 })()

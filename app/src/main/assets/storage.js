@@ -1,6 +1,6 @@
 'use strict'
 // Keep the database name, object store, primary key and WebView origin stable.
-const APP_RELEASE='0.10.0',PRIMARY='vocpuppy',PREVIOUS='vocpuppy.preUpgrade',RELEASE_KEY='vocpuppy.release'
+const APP_RELEASE='0.11.2',PRIMARY='vocpuppy',PREVIOUS='vocpuppy.preUpgrade',RELEASE_KEY='vocpuppy.release'
 let hasSnapshot=false,unreadableData,releaseMarker=APP_RELEASE
 function localRecord(){
  return localStorage.getItem(PRIMARY)??localStorage.getItem('huellitas')??undefined
@@ -37,17 +37,47 @@ function openDatabase(){
   req.onsuccess=()=>resolve(req.result)
  })
 }
+// For large libraries append only review changes during a session. The next
+ // full save or launch folds them into the main record in one transaction.
+ const reviewRange=()=>IDBKeyRange.bound(['review',0],['review',Number.MAX_SAFE_INTEGER])
+ let reviewSequence=0
+ function saveReview(w,event){
+  if(!db||state.words.length<1000)return save()
+  try{
+   const patch={}
+   for(const k of ['rotation','patternTurn','s','d','last','due','miss'])if(k in w)patch[k]=w[k]
+   const tx=db.transaction('app','readwrite')
+   tx.objectStore('app').add({id:w.id,patch,event},['review',++reviewSequence])
+   tx.oncomplete=syncWidget
+   tx.onabort=()=>save()
+  }catch{save()}
+ }
+ function replayReviews(data,rows){
+  const words=new Map(data.words.map(w=>[w.id,w]))
+  for(const {id,patch,event} of rows){
+   const w=words.get(id)
+   if(!w)continue
+   Object.assign(w,patch)
+   if(event)data.events.push(event)
+  }
+ }
+
 function readDatabase(){
  return new Promise((resolve,reject)=>{
   // Read the release marker and write the snapshot atomically, before any migration.
   const tx=db.transaction('app','readwrite'),store=tx.objectStore('app')
-  const active=store.get(PRIMARY),release=store.get(RELEASE_KEY),prior=store.count(PREVIOUS)
+  const active=store.get(PRIMARY),release=store.get(RELEASE_KEY),reviews=store.getAll(reviewRange()),prior=store.count(PREVIOUS)
   let data,problem
   function load(raw){
    try{
     hasSnapshot=prior.result>0
     if(raw===undefined&&(hasSnapshot||release.result))throw Error('Missing data')
     data=checkedRecord(raw??localRecord())
+    if(data&&reviews.result.length){
+     replayReviews(data,reviews.result)
+     store.put(data,PRIMARY)
+     store.delete(reviewRange())
+    }
     if(data&&release.result!==releaseMarker){
      store.put(snapshot(data,release.result),PREVIOUS)
      store.put(releaseMarker,RELEASE_KEY)

@@ -15,10 +15,10 @@ VocPuppy has an English interface and supports English and Spanish study in both
 ## Update an existing installation
 
 1. Open Settings in your current app and export a full JSON backup to a safe location outside the app. In the Spanish interface the option is called **Guardar copia completa**.
-2. Open the signed 0.10.0 APK on the same Android device and choose **Update**. Keep the existing installation. If Android refuses an update, check the signing certificate and version before proceeding.
+2. Open the latest signed APK on the same Android device and choose **Update**. Keep the existing installation. If Android refuses an update, check the signing certificate and version before proceeding.
 3. Check your notebooks, inbox and activity. **Settings → Data and backups → Export pre-update backup** saves a copy of the previous data when a snapshot is available.
 
-Install 0.10.0 manually once if you are upgrading from 0.9.0 or earlier. Starting with 0.10.0, VocPuppy checks the latest public GitHub release on startup and when you return after at least a minute since the last check. This sends normal network request metadata to GitHub. Your cards, files and progress stay on your device.
+Install the latest APK manually once if you are upgrading from 0.9.0 or earlier. Starting with 0.10.0, VocPuppy checks the latest public GitHub release on startup and when you return after at least a minute since the last check. This sends normal network request metadata to GitHub. Your cards, files and progress stay on your device.
 
 When a newer version is available, tap **Update** on Home or in **Settings → App updates**. You can also select **Check for updates** there. With notification permission, Android shows one notification per new version. If prompted, allow installs from VocPuppy and return to the app. VocPuppy verifies the download size, SHA-256 digest, package ID, higher version code and signing certificate. Confirm the installation in Android. The standalone browser version offers an HTML download. Export a backup before switching files and restore it if the new file opens in a separate storage area.
 
@@ -32,6 +32,9 @@ The legacy version 1 migration keeps personal English–Spanish cards, skips uns
 
 Open **Home → Book library → Add books** and select one or more files. You can mix unlocked PDFs up to 64 MB, unprotected EPUBs up to 32 MB and UTF-8 TXT files up to 10 MB. The import summary identifies skipped duplicates and unreadable files. The shelf shows PDF previews and remembers where you stopped in each book. EPUB and TXT books open as extracted text. The most recent document appears under **Continue reading**. With four or more files, you can search by filename.
 
+- Turn on **Cascade** for continuous vertical reading in PDF, EPUB or TXT books. The reader keeps nearby pages loaded and remembers the mode and position for each book. Turn Cascade off for a centered page. You can jump to a page in either mode.
+- Use **Add card** to type alongside any page, including a scan. Drag the divider or use the **Card height** slider to make more room for the book or the form. The slider supports arrow keys and remembers the chosen percentage on this device. The minus and plus buttons adjust page zoom or text size while you type. Scroll the form for more fields.
+- Save a card with a term and an example, or save just the term as an Inbox draft. The book stays open. **Full editor** carries your entries and source to the complete card form, where you can add a translation and other details.
 - Use the arrows to turn pages, or enter a page number and press Enter. The plus and minus controls change the zoom or text size. VocPuppy saves the page, scroll position, view and zoom for each PDF.
 - In **Text view**, tap a word or the first and last words of an expression. **Add card** fills in the selection, its sentence when available, and the filename and page. Save a card or a draft to return to the document. From an existing card form, choose **Open book** and then **Use text**.
 - **Page view** shows illustrations and scanned pages. Text selection needs a PDF text layer. Columns and complex layouts may need editing after selection.
@@ -62,12 +65,27 @@ Paste the copied text into your AI chat. These buttons only use the clipboard. T
 
 ## Build your vocabulary
 
+A card needs a term plus an example, definition or translation. If you enter only examples, the first sentence appears in your list. Study rotates through the examples on successive reviews and reveals the sentence as the answer. Enter each example on its own line. A definition takes priority over a translation, followed by an example. Language-to-language practice still requires a translation.
+
 - Save a definition, a translation or both. Add examples one per line. Tap each speaker to play an example. Record the book title, page, article or URL under **Topic, register and source**. Duplicate a card to make a separate editable copy.
 - Use **Add from text** to paste a passage or open a PDF, unprotected EPUB or UTF-8 TXT file. Tap the first and last words of an expression. On Android, share text or select text in another app and choose VocPuppy. Save incomplete entries to **Inbox** and finish them later.
 - **Search Wiktionary** sends the selected term and language to FreeDictionaryAPI.com. Review the definition and attribution. **More dictionaries** links to external dictionaries. Voice output and dictionary services can require a network connection.
 - In **My vocabulary**, check known words, select a level or filter by type, topic and register. Select multiple entries to move, tag or update their level. Edit a notebook to choose its icon and background.
 - Study flashcards, multiple choice, dictation and auto-play. Examples rotate over reviews. **Shadowing** repeats sentences at your chosen speed and pause length without recording your voice. **What would you say?** uses situations and sample replies. **Patterns** takes one gap, as in *Would you mind ___?*, and one fill per line, such as *helping me* or *opening the window*. Optionally add a hint with *Ask for help → helping me*.
 - The daily queue prioritizes due cards and respects notebook limits. Auto-play does not increase the daily count. Activity tracks sessions and streaks. The widget and reminders can display study content outside the app.
+
+## Organize cards
+
+- Open a card from a filtered list. **Previous** and **Next** follow that list, including results beyond the first screen. If you have edits, you can save before switching or cancel to keep editing.
+- **Move or copy** searches all notebooks. Choose one or more destinations. The original moves to the first new destination. Extra copies start a separate review schedule. Check **Keep originals** to copy only. Existing matches stay untouched. Select **Pin** and then **Save pins**, or pin while moving. You can also pin a notebook in its editor.
+- For a batch, choose **Select** in a notebook or My vocabulary. Switch **Select from** or search again to include cards from other notebooks. The selected count includes hidden results. Use **Move or copy to notebooks** to choose destinations.
+- **Delete card** defaults to every matching term in the same source language, including other meanings. The confirmation shows the number of cards and notebooks. Choose **Only this card** to keep the others.
+
+## Study and accessibility
+
+Multiple choice generates alternatives for the current card. If there are no distinct choices, that question becomes a flashcard. On large libraries, IndexedDB records small review changes and merges them into the main record at the next full save or launch. Activity shows 50 newly added cards at a time.
+
+The interface announces counts and selection state, restores keyboard focus after list changes and respects reduced motion. The accessibility test uses Playwright and axe-core. Automated checks supplement manual screen reader and device testing.
 
 ## Repeated terms
 
@@ -77,7 +95,7 @@ Open **Notebooks → Repeated terms** to search by term or notebook and jump to 
 
 Choose **Notebooks → Import CSV files** to select several files. Each valid file creates a notebook named after the file without its extension. Name collisions get numbered suffixes such as Travel (2). The summary shows results for each file. To add a single file to an existing notebook, open that notebook and choose **Import CSV**.
 
-Use UTF-8 and a comma, semicolon or tab separator. Include term and either definition or meaning. The meaning column is the optional translation. Quote fields containing line breaks or separators and double any internal quotation marks.
+Use UTF-8 and a comma, semicolon or tab separator. Include the term column and at least one of example, definition or meaning. The meaning column is the optional translation. Quote fields containing line breaks or separators and double any internal quotation marks.
 
 ```csv
 term,meaning,pos,syn,example,notes,tags,gender,related,date,lang,known,definition,definitionLang,topic,register,origin,situation,responses,pattern,variants,level
@@ -93,7 +111,7 @@ Keep the original .local/huellitas-debug.keystore safe and private. The source a
 
 Run `python3 tools/preview.py` and `python3 tools/serve.py`, then open http://127.0.0.1:8765/ in the same browser profile. The server serves only the bundled HTML. Opening the file directly can use a different storage area.
 
-With Node.js, Playwright, pdf-lib, Chromium and Python 3 installed, run the following from the project directory. Set CHROME to a Chromium executable if needed. The upgrade test accepts a path to the prior distribution as an argument and uses an isolated browser profile.
+With Node.js, Playwright, pdf-lib, axe-core, Chromium and Python 3 installed, run the following from the project directory. Set CHROME to a Chromium executable if needed. The upgrade test accepts a path to the prior distribution as an argument and uses an isolated browser profile.
 
 ```sh
 node tests/browser.cjs
@@ -101,6 +119,13 @@ node tests/sentences.cjs
 node tests/palette.cjs
 node tests/pdf.cjs
 node tests/imports.cjs
+node tests/quality.cjs
+node tests/examples.cjs
+node tests/scroll.cjs
+node tests/upgrade.cjs dist/VocPuppy-0.11.1.html
+node tests/accessibility.cjs
+node tests/upgrade.cjs dist/VocPuppy-0.11.0.html
+node tests/upgrade.cjs dist/VocPuppy-0.10.0.html
 mkdir -p build/test-classes
 javac -d build/test-classes app/src/main/java/es/huellitas/vocab/ReleaseAsset.java tests/ReleaseAssetTest.java
 java -ea -cp build/test-classes es.huellitas.vocab.ReleaseAssetTest
