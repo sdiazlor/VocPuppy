@@ -138,7 +138,10 @@ function restore(raw){
  if(s.version!==2||!Array.isArray(s.decks)||!Array.isArray(s.words)||!Array.isArray(s.events)||!Array.isArray(s.sessions)||!Number.isInteger(s.goal)||s.goal<1||s.goal>999)throw Error()
  let ids=new Set()
  for(const d of s.decks){if(('color' in d&&!validColor(d.color))||('quota' in d&&(!Number.isInteger(d.quota)||d.quota<0||d.quota>999))||!id(d.id)||ids.has(d.id)||typeof d.name!=='string'||typeof d.lang!=='string'||typeof d.to!=='string'||typeof d.symbol!=='string'||!Object.hasOwn(languages,d.lang)||d.to!==opposite(d.lang)||!Object.hasOwn(paths,d.symbol))throw Error();ids.add(d.id)}
- s.decks.forEach((d,i)=>{if(!d.color)d.color=defaultColor(i)})
+ s.decks.forEach((d,i)=>{
+  if(('origin' in d&&typeof d.origin!=='string')||('bookId' in d&&(!id(d.bookId)||!d.origin)))throw Error()
+  if(!d.color)d.color=defaultColor(i)
+ })
  if(s.inbox===undefined)s.inbox=[]
  if(!Array.isArray(s.inbox))throw Error()
  const seen=new Set()

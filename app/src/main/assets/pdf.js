@@ -253,6 +253,10 @@ const pdfBooks=(()=>{
   const session=current={dialog:readerDialog(),editor:$('term'),ready:false,jobs:new Set()}
   try{
    const data=file?await file.arrayBuffer():await read(fileKey+id)
+   if(!data&&!file){
+    close()
+    return toast('Book unavailable. Add it again in Book library or edit the notebook link.')
+   }
    if(!data)throw Error()
    if(file){
     const header=new TextDecoder().decode(data.slice(0,1024))
@@ -370,6 +374,7 @@ const pdfBooks=(()=>{
   if(s.task)s.task.destroy().catch(()=>{}).finally(()=>releaseWorker(s.worker))
   else releaseWorker(s.worker)
   refreshShelf()
+  if($('query'))refresh(visibleRows)
  }
  function controls(s){
   const m=s.meta,bar=$('pdfBar'),buttons=bar.querySelectorAll('button')
@@ -554,7 +559,9 @@ const pdfBooks=(()=>{
   const s=current,m=s.meta,selected=s.selection
   const panel=$('quickCard')
   if(!panel.hidden)return
-  const dest=deck(state.lastDeck)||orderedDecks().find(d=>!d.sample)||state.decks[0]
+  const linkedBooks=orderedDecks().filter(d=>d.bookId===m.id)
+  const dest=linkedBooks.find(d=>d.id===activeDeck)||linkedBooks.find(d=>d.id===state.lastDeck)||
+   linkedBooks[0]||deck(state.lastDeck)||orderedDecks().find(d=>!d.sample)||state.decks[0]
   const page=selected?.page||m.page
   s.quickOrigin=m.name+' · p. '+page
   panel.innerHTML=`<div class="splitTools">
@@ -604,8 +611,9 @@ const pdfBooks=(()=>{
  }
  function expandQuick(){
   const data=quickData(),id=current.meta.id
+  const back=$('query')?listReturn():library
   close()
-  editWord('',day(),data,'pdf',()=>{library();open(id)})
+  editWord('',day(),data,'pdf',()=>{back();open(id)})
  }
  function hideQuick(saved=false){
   const s=current,panel=$('quickCard')
@@ -779,5 +787,5 @@ const pdfBooks=(()=>{
  }
  window.addEventListener('pagehide',()=>flush())
  document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()})
- return {summary,library,open,importFile,importFiles,close,remove,flush,jump,step,toggle,zoom,clear,addCard,cascade,hideQuick,saveQuick,expandQuick}
+ return {summary,library,list,open,importFile,importFiles,close,remove,flush,jump,step,toggle,zoom,clear,addCard,cascade,hideQuick,saveQuick,expandQuick}
 })()

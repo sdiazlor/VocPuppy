@@ -57,6 +57,13 @@ The service should accept a JSON POST with a model and a messages array. A respo
 
 Choose one meaning. Check the suggested fields, then select **Apply selected fields**. Existing fields start unchecked. Review the editable card and choose **Save card** or **Save and add another meaning**. Personal data such as the source, photo, notebook and mastery level stays under your control. Generated material can contain mistakes.
 
+### Complete several cards with an AI chat
+
+1. In a notebook or **My vocabulary**, tap **Select**, check the cards you want and choose **AI assistant**.
+2. Use **View prompt** to check what you'll share. The prompt includes each selected card's ID, term, language, definition or translation and first example. Choose **Copy prompt** and paste it into your AI chat.
+3. Copy the full JSON response and choose **Paste reply**, or paste it into **AI reply** and choose **Review reply**. If you closed the app, select the same cards again. The reply must include each selected ID, term and language once. The order can change.
+4. Expand a card to check its suggestions. Only empty fields are selected by default. Choose individual replacements or **Also replace existing fields**, then **Import selected fields** to update the cards in place. Notebook assignments, sources, photos and study progress stay intact.
+
 ## Get help with What would you say?
 
 **Copy question** copies the situation alone. **Copy AI prompt** includes the situation, practice language and tone. Leave the answer blank to ask for two natural replies or type your own reply to get feedback. After **Show answers**, each sample has a separate button to copy a prompt for improving that particular reply.
@@ -76,10 +83,13 @@ A card needs a term plus an example, definition or translation. If you enter onl
 
 ## Organize cards
 
+- In **New notebook** or **Edit notebook**, enter a resource title or URL, choose a saved source or link a book from your library. New cards start with that source. Editing the link leaves existing cards alone. Open a linked book from the notebook to capture cards there with page numbers. Book files stay on the device, so you may need to add the book again after restoring a backup.
+- Use the dropdown beside a topic, source, tag or gender to reuse saved values. Tags are added individually. You can still type a new value.
 - Open a card from a filtered list. **Previous** and **Next** follow that list, including results beyond the first screen. If you have edits, you can save before switching or cancel to keep editing.
 - **Move or copy** searches all notebooks. Choose one or more destinations. The original moves to the first new destination. Extra copies start a separate review schedule. Check **Keep originals** to copy only. Existing matches stay untouched. Select **Pin** and then **Save pins**, or pin while moving. You can also pin a notebook in its editor.
 - For a batch, choose **Select** in a notebook or My vocabulary. Switch **Select from** or search again to include cards from other notebooks. The selected count includes hidden results. Use **Move or copy to notebooks** to choose destinations.
-- **Delete card** defaults to every matching term in the same source language, including other meanings. The confirmation shows the number of cards and notebooks. Choose **Only this card** to keep the others.
+- **Save card** and **Delete card** are at the top of the editor. **Delete card** defaults to every matching term in the same source language, including other meanings. Choose **Only this card** to keep the others.
+- **Delete selected** defaults to the cards you checked, including any hidden by your current search. Choose **All matching cards** to include other notebooks and meanings in the same source language. Check the count before confirming. Study history stays in Activity.
 
 ## Study and accessibility
 
@@ -120,8 +130,10 @@ node tests/palette.cjs
 node tests/pdf.cjs
 node tests/imports.cjs
 node tests/quality.cjs
+node tests/card-management.cjs
 node tests/examples.cjs
 node tests/scroll.cjs
+node tests/upgrade.cjs dist/VocPuppy-0.11.2.html
 node tests/upgrade.cjs dist/VocPuppy-0.11.1.html
 node tests/accessibility.cjs
 node tests/upgrade.cjs dist/VocPuppy-0.11.0.html
