@@ -46,24 +46,38 @@ const cardTools=(()=>{
   d.showModal()
   return d
  }
- function remove(id){
-  const w=word(id),key=linked.of(w)
-  const copies=state.words.filter(x=>linked.of(x)===key)
-  const names=[...new Set(copies.map(x=>deck(x.deck).name))]
-  const all=copies.length>1
-  const scopes=all?`<label class="choiceRow"><input type="radio" name="scope" checked id="allCopies">All ${copies.length} cards in ${names.length} ${names.length===1?'notebook':'notebooks'}, including other meanings</label>
-    <p class="break">${esc(names.join(' · '))}</p>
-    <label class="choiceRow"><input type="radio" name="scope">Only this card in ${esc(deck(w.deck).name)}</label>`:''
-  dialog('Delete “'+esc(w.term)+'”?',`<p>${languages[sourceLang(w)]} · ${esc(gloss(w))}</p>${scopes}
+ function remove(selection){
+  const single=typeof selection==='string'
+  if(single&&$('saveWord').disabled)return
+  const ids=new Set(single?[selection]:selection)
+  const picked=state.words.filter(w=>ids.has(w.id))
+  if(!picked.length)return
+  const back=single?returnView:listReturn(),w=picked[0]
+  const terms=new Set(picked.map(linked.of))
+  const copies=state.words.filter(x=>terms.has(linked.of(x)))
+  const names=new Map(copies.map(x=>[x.deck,deck(x.deck).name]))
+  const title=single?'Delete “'+esc(w.term)+'”?':'Delete '+cardCount(picked.length)+'?'
+  const describe=list=>list.map(x=>x.term+' · '+languages[sourceLang(x)]+' · '+deck(x.deck).name).join('\n')
+  const summary=single?languages[sourceLang(w)]+' · '+gloss(w):describe(picked)
+  const scopes=copies.length>picked.length?`
+   <label class="choiceRow"><input type="radio" name="scope" ${single?'checked':''} id="allCopies"><span>All ${copies.length} matching cards in ${names.size} ${names.size===1?'notebook':'notebooks'}, including other meanings in the same language</span></label>
+   <p class="deleteSummary">${esc([...names.values()].join(' · '))}</p>
+   <label class="choiceRow"><input type="radio" name="scope" ${single?'':'checked'}><span>${single?'Only this card in '+esc(deck(w.deck).name):'Only the selected cards ('+picked.length+')'}</span></label>`:''
+  const d=dialog(title,`<p class="deleteSummary" id="deleteList">${esc(summary)}</p>${scopes}
    <p class="sub">This cannot be undone. Your study history will stay in Activity.</p>`,'Delete',async()=>{
    const before=state.words
-   const everywhere=all&&$('allCopies').checked
-   state.words=before.filter(x=>everywhere?linked.of(x)!==key:x.id!==id)
+   const everywhere=$('allCopies')?.checked
+   state.words=before.filter(x=>everywhere?!terms.has(linked.of(x)):!ids.has(x.id))
    if(!await linked.persist()){state.words=before;linked.rebuild();return false}
-   returnView()
+   back()
    toast(cardCount(before.length-state.words.length)+' deleted')
    return true
   },true)
+  if(!single&&scopes)d.onchange=()=>{
+   const list=$('allCopies').checked?copies:picked
+   $('cardDialogTitle').textContent='Delete '+cardCount(list.length)+'?'
+   $('deleteList').textContent=describe(list)
+  }
  }
  async function organize(ids){
   if(!ids){

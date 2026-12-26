@@ -1,12 +1,72 @@
 'use strict'
 
+const splitTags=s=>(s||'').split(',').map(t=>t.trim()).filter(Boolean)
+function savedField(label,key,value='',placeholder='',property=key){
+ return `<div class="savedField"><label for="${key}">${label}</label>
+ <div><input id="${key}" value="${esc(value)}" placeholder="${esc(placeholder)}">
+ <select id="${key}Choices" data-property="${property}" aria-label="Choose saved ${label.toLowerCase()}" onchange="chooseSaved(this)" hidden></select></div></div>`
+}
+function refreshSavedFields(){
+ for(const picker of root.querySelectorAll('select[data-property]')){
+  const property=picker.dataset.property,values=new Map()
+  function add(text){
+   if(typeof text==='string'&&text.trim()&&!values.has(norm(text)))values.set(norm(text),text.trim())
+  }
+  for(const rows of [state.words,state.inbox,...(property==='origin'?[state.decks]:[])]){
+   for(const row of rows){
+    if(property==='tags')splitTags(row.tags).forEach(add)
+    else add(row[property])
+   }
+  }
+  const sorted=[...values.values()].sort((a,b)=>a.localeCompare(b))
+  picker.innerHTML='<option value="" disabled selected></option>'+sorted.map(t=>'<option>'+esc(t)+'</option>').join('')
+  picker.hidden=!values.size
+ }
+}
+function chooseSaved(picker){
+ const input=picker.previousElementSibling
+ if(picker.dataset.property==='tags'){
+  const tags=splitTags(input.value)
+  if(!tags.some(t=>norm(t)===norm(picker.value)))tags.push(picker.value)
+  input.value=tags.join(', ')
+ }else input.value=picker.value
+ picker.selectedIndex=0
+ input.dispatchEvent(new Event('input',{bubbles:true}))
+}
+function notebookResource(d){
+ return `<div id="bookLink" ${d.bookId?'':'hidden'}>
+ ${select('Link a library book','deckBook',{'':'No library book',...(d.bookId?{[d.bookId]:d.origin}:{})},d.bookId,'onchange="changeBookLink()"')}
+ </div><div id="customSource" ${d.bookId?'hidden':''}>
+ ${savedField('Resource or book','deckOrigin',d.bookId?'':d.origin,'Title, article or URL','origin')}</div>
+ <p class="sub">New cards start with this source. You can change it on each card.</p>`
+}
+async function loadBookLinks(d){
+ const picker=$('deckBook')
+ const books=await pdfBooks.list().catch(()=>[])
+ if(!picker.isConnected)return
+ const choices=Object.fromEntries(books.map(b=>[b.id,b.name]))
+ if(d.bookId&&!choices[d.bookId])choices[d.bookId]=d.origin+' (unavailable)'
+ picker.innerHTML=options({'':'No library book',...choices},picker.value)
+ $('bookLink').hidden=!books.length&&!d.bookId
+}
+function changeBookLink(){$('customSource').hidden=!!val('deckBook')}
+function resourceLink(d){
+ if(!d?.origin)return ''
+ if(!d.bookId)return '<p class="sub break">Source · '+esc(d.origin)+'</p>'
+ return button(icon('book',18)+' Open '+esc(d.origin),'pdfBooks.open(deck(activeDeck).bookId)','soft full break')
+}
+function defaultSource(d){
+ const input=$('origin')
+ if(input.dataset.manual||input.value!==(input.dataset.inherited||''))return
+ input.value=input.dataset.inherited=d?.origin||''
+ if(input.value)$('sourceFields').open=true
+}
+
 function extraFields(w){
- const topics=[...new Set(state.words.map(x=>x.topic).filter(Boolean))]
  return `<details class="fold" id="sourceFields" ${w.origin||w.topic||w.register?'open':''}><summary>Topic, register and source</summary>
- <div class="grid">${field('Topic','topic',w.topic,'placeholder="e.g. Work" list="topics"')}${select('Register','register',registers,w.register||'')}</div>
- <datalist id="topics">${topics.map(t=>'<option value="'+esc(t)+'"></option>').join('')}</datalist>
- ${field('Book, article or link','origin',w.origin,'placeholder="Title, page or URL"')}
- ${field('Tags','tags',w.tags,'placeholder="Separated by commas"')}</details>
+ <div class="grid">${savedField('Topic','topic',w.topic,'e.g. Work')}${select('Register','register',registers,w.register||'')}</div>
+ ${savedField('Book, article or link','origin',w.origin,'Title, page or URL')}
+ ${savedField('Tags','tags',w.tags,'Separated by commas')}</details>
  <details class="fold" id="situationFields" ${w.situation||w.responses?'open':''}><summary>What would you say?</summary>
  <label>Situation or question<textarea id="situation" rows="2" placeholder="Someone invites you to dinner. Suggest another day.">${esc(w.situation)}</textarea></label>
  <label>Possible replies · one per line<textarea id="responses" rows="3" placeholder="Could we take a rain check?">${esc(w.responses)}</textarea></label>
@@ -125,6 +185,7 @@ function batchMarkup(){
  ${select('Action','bulkAction',{known:'Mark as known',level:'Change level',move:'Move to notebook',tag:'Add tags'},'known','onchange="batchOptions()"')}
  <div id="batchExtra"></div>
  ${button('Move or copy to notebooks','cardTools.organize(new Set(batch))','soft full','id="batchOrganize"')}
+ <div class="grid batchTools">${button('AI assistant','assistant.openBatch(batch)','soft','id="batchAI"')}${button('Delete selected','cardTools.remove(batch)','danger','id="batchDelete"')}</div>
  <div class="grid">${button('Cancel','toggleBatch()','outline')}${button('Apply','applyBatch()','soft','id="bulkApply"')}</div></section>`
 }
 function toggleBatch(){
@@ -137,12 +198,13 @@ function toggleBatch(){
 }
 function batchOptions(){
  const action=val('bulkAction')
- $('batchExtra').innerHTML=action==='tag'?field('New tags','bulkTags','','placeholder="Travel, summer"'):
+ $('batchExtra').innerHTML=action==='tag'?savedField('New tags','bulkTags','','Travel, summer','tags'):
   action==='move'?select('Destination notebook','bulkDeck',deckNames(),orderedDecks().find(d=>d.id!==activeDeck)?.id):
   action==='level'?select('Level','bulkLevel',levels,'recognize'):''
+ if(action==='tag')refreshSavedFields()
 }
 function batchCount(visible=matches()){
- $('batchOrganize').disabled=!batch.size
+ $('batchOrganize').disabled=$('batchAI').disabled=$('batchDelete').disabled=!batch.size
  const hidden=batch.size-visible.filter(w=>batch.has(w.id)).length
  $('batchCount').textContent=batch.size+' selected'+(hidden?' · '+hidden+' outside this view':'')
  $('bulkApply').disabled=!batch.size
@@ -162,8 +224,7 @@ function selectMatches(){
 async function applyBatch(){
  const ids=batch,action=val('bulkAction'),submit=$('bulkApply')
  if(!ids?.size||submit.disabled)return
- const split=s=>(s||'').split(',').map(t=>t.trim()).filter(Boolean)
- const tags=action==='tag'?split(val('bulkTags')):[]
+ const tags=action==='tag'?splitTags(val('bulkTags')):[]
  if(action==='tag'&&!tags.length)return toast('Enter at least one tag')
  const target=action==='move'?val('bulkDeck'):''
  const seen=new Set(target?byDeck(target).map(w=>senseKey(w,sourceLang(w))):[])
@@ -177,7 +238,7 @@ async function applyBatch(){
    if(!deck(target)||seen.has(key)){skipped++;return w}
    seen.add(key);next.lang=lang;next.deck=target
   }else if(action==='tag'){
-   const merged=split(w.tags)
+   const merged=splitTags(w.tags)
    for(const t of tags)if(!merged.some(x=>norm(x)===norm(t)))merged.push(t)
    next.tags=merged.join(', ')
   }else markLevel(next,action==='known'?'mastered':val('bulkLevel'))

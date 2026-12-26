@@ -141,11 +141,14 @@ function editDeck(id){
  show(header(id?'Edit notebook':'New notebook','returnView()')+
  field('Name','name',d.name,'maxlength="70" placeholder="e.g. Books"')+
  select('Default direction','lang',directions,d.lang)+
+ notebookResource(d)+
  coverField(d)+
  `<label class="choiceRow"><input type="checkbox" id="pinDeck" ${d.pinned?'checked':''}>Pin notebook to the top</label>`+
  field('Daily card limit','quota',d.quota||'','type="number" min="1" max="999" placeholder="No limit"')+
  '<p class="sub">This limit applies to your daily goal. You can always practice more in Study.</p>'+
  button('Save',`storeDeck('${id||''}')`,'primary full','id="saveDeck"')+(id?button('Delete notebook',`removeDeck('${id}')`,'danger full'):''),'',returnView)
+ refreshSavedFields()
+ loadBookLinks(d)
 }
 async function storeDeck(id){
  const submit=$('saveDeck')
@@ -157,6 +160,14 @@ async function storeDeck(id){
  const inherited=id?byDeck(id).filter(w=>!w.lang):[]
  for(const w of inherited)w.lang=sourceLang(w)
  Object.assign(d,{pinned:$('pinDeck').checked,quota:+val('quota'),name:val('name'),lang:val('lang'),to:opposite(val('lang')),...chosenCover()})
+ const bookId=val('deckBook')
+ if(bookId){
+  if(bookId!==d.bookId)d.origin=$('deckBook').selectedOptions[0].textContent
+  d.bookId=bookId
+ }else{
+  delete d.bookId
+  d.origin=val('deckOrigin')
+ }
  if(!id)state.decks.push(d)
  state.lastDeck=d.id
  if(await save()===false){
@@ -185,6 +196,7 @@ function listWords(id='',f='all',query='',scope='all',values={}){
  activeDeck=id;currentFilter=f
  const back=id?books:home
  show(header(deck(id)?.name||'My vocabulary',id?'books()':'home()',id?circle('edit',`editDeck('${id}')`,'Edit notebook'):'')+
+ resourceLink(deck(id))+
  `<section class="knowledge"><div id="progress" aria-live="polite"></div><p>Check the cards you know or choose a level for each card.</p></section>
  <div class="row"><input type="search" id="query" placeholder="Search words, tags…" aria-label="Search" value="${esc(query)}" oninput="refresh()">
  <select style="width:112px" aria-label="Search field" id="scope" onchange="refresh()">${options({all:'All',term:'Word',definition:'Definition',pos:'Type',meaning:'Translation',tags:'Tag',example:'Example',origin:'Source',situation:'Situation',pattern:'Pattern'},scope)}</select></div>
@@ -279,26 +291,30 @@ function editWord(id='',date=day(),seed=null,kind='',onReturn=null,sequence=null
  reader=null
  show(header(id?'Edit card':kind==='copy'?'Duplicate card':kind==='draft'?'Finish draft':'Add card','returnView()',
  id?button(icon('cards',17)+' Duplicate','duplicateCard()','link'):button('Draft','saveDraft()','link','id="saveDraft" aria-label="Save to inbox"'))+
+ '<div class="cardActions'+(id?' grid':'')+'">'+
+ button('Save card',`storeWord('${id}')`,'primary','id="saveWord"')+
+ (id?button('Delete card',`cardTools.remove('${id}')`,'danger'):'')+'</div>'+
  (id?cardTools.controls():readerControls())+
  senseFields(w,w.lang||deck(w.deck)?.lang||'en')+extraFields(w)+
  select('Notebook','deck',{...deckNames(),'':'＋ Create notebook'},w.deck,'onchange="changeDeck()"')+
  '<div id="newDeck" '+(w.deck?'hidden':'')+'>'+field('New notebook name','newName',w.pendingDeck?.name||'','placeholder="e.g. Books" maxlength="70"')+coverField(w.pendingDeck)+'</div>'+
  '<div class="grid mastery">'+select('Level','level',levels,levelOf(w),'onchange="syncLevel()"')+
  `<label class="row knownField"><input type="checkbox" id="known" onchange="syncKnown()" ${w.known?'checked':''}> I know it</label></div>`+
- button('Save card',`storeWord('${id}')`,'primary full','id="saveWord"')+
  button(icon('plus',17)+' Save and add another meaning',`storeWord('${id}','sense')`,'soft full','id="saveSense"')+
  (id?'':button('Save and select another',"storeWord('','reader')",'outline full','id="saveMore" hidden'))+
 
- '<details><summary>Grammar, synonyms and notes</summary>'+field('Gender','gender',w.gender)+field('Synonyms','syn',w.syn)+field('Related words','related',w.related)+field('Notes','notes',w.notes)+'</details>'+
+ '<details><summary>Grammar, synonyms and notes</summary>'+savedField('Gender','gender',w.gender)+field('Synonyms','syn',w.syn)+field('Related words','related',w.related)+field('Notes','notes',w.notes)+'</details>'+
  field('Date','date',w.date,'type="date"')+`<img class="preview" id="photo" alt="Card photo" ${photo?'src="'+photo+'"':'hidden'}>
  <input type="file" id="pic" accept="image/*" hidden onchange="readPhoto(this.files[0])">
- <div class="row">${native?button('Camera',"prompt('camera','')",'outline grow'):''}${button('Gallery',"$('pic').click()",'outline grow')}${button('Remove','setPhoto()','link')}</div>`+
- (id?button('Delete card',`cardTools.remove('${id}')`,'danger full'):''),'',returnView)
+ <div class="row">${native?button('Camera',"prompt('camera','')",'outline grow'):''}${button('Gallery',"$('pic').click()",'outline grow')}${button('Remove','setPhoto()','link')}</div>`,'',returnView)
  $('term').dataset.editId=id
  $('term').dataset.initialLevel=levelOf(w)
  if(kind==='pdf')$('term').dataset.pdf='true'
  if(kind==='draft')$('term').dataset.draftId=seed.id
  if(kind==='copy')$('term').dataset.copy='true'
+ refreshSavedFields()
+ $('origin').oninput=()=>{$('origin').dataset.manual='1'}
+ if(!id&&!w.origin)defaultSource(deck(w.deck))
  syncDirection();renderExampleAudio();previewPattern();cardTools.remember()
 }
 function syncKnown(){$('term').dataset.manualLevel='1';$('level').value=$('known').checked?'mastered':'new'}
@@ -306,6 +322,7 @@ function syncLevel(){$('term').dataset.manualLevel='1';$('known').checked=val('l
 function changeDeck(){
  const d=deck(val('deck'))
  $('newDeck').hidden=!!d
+ defaultSource(d)
  if(d&&!val('term')&&!val('meaning')&&!val('definition'))$('direction').value=d.lang
  syncDirection()
 }
@@ -421,6 +438,7 @@ async function storeWord(id,more=false){
  if(editor!==$('term'))return
  delete $('term').dataset.copy;delete $('term').dataset.draftId
  if(more==='navigate'){$('saveWord').disabled=false;return true}
+ if(more)refreshSavedFields()
  if(more==='sense'){
   const remaining=$('term').remaining
   if(id){

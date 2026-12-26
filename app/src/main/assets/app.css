@@ -30,7 +30,7 @@ button,input,textarea,select{font:inherit;color:inherit;background:none;border:0
 svg{flex-shrink:0;vertical-align:middle}
 input,textarea,select{background:var(--card);border:1.5px solid var(--field-line);border-radius:14px;padding:12px;width:100%;margin:5px 0 11px}input:focus,select:focus,textarea:focus{outline:2px solid var(--link)}
 label{display:block;font-weight:650;font-size:14px}label input,label select,label textarea{font-size:16px;font-weight:450}
-input[type=checkbox]{width:21px;height:21px;accent-color:var(--link);margin:0}
+input[type=checkbox],input[type=radio]{width:21px;height:21px;accent-color:var(--link);margin:0;padding:0}
 .row,header,.heading{display:flex;align-items:center;gap:10px}
 .grow,header h1,.heading h2{flex:1;min-width:0;overflow-wrap:anywhere}
 header{margin-bottom:20px}header h1.brand{font-size:25px;letter-spacing:-1px;font-weight:850}header .mark{color:var(--pink);transform:rotate(-13deg);margin-right:-3px}
@@ -186,6 +186,12 @@ header .coverMark svg{width:22px;height:22px}
 .fold .grid{gap:9px}
 .fold .grid label,.mastery label{min-width:0}
 .fold select,.fold input{padding:10px}
+.savedField,.savedField>div{min-width:0}
+.savedField>div{display:flex;gap:5px}
+.savedField select{flex:0 0 44px;padding:0;appearance:none;color:var(--link);cursor:pointer;
+ background:linear-gradient(45deg,transparent 45%,currentColor 45% 65%,transparent 65%) calc(50% - 3px) 52% / 7px 7px no-repeat,
+ linear-gradient(-45deg,transparent 45%,currentColor 45% 65%,transparent 65%) calc(50% + 3px) 52% / 7px 7px no-repeat var(--tint)}
+.savedField select option{background:var(--card);color:var(--ink)}
 .filterBox{margin:0 0 8px}
 .filterBox summary{font-size:13px}
 .filterBox .link{min-height:32px}
@@ -259,6 +265,8 @@ header .coverMark svg{width:22px;height:22px}
 #agentChoices .agentChoice{display:flex;align-items:flex-start;gap:12px;min-height:44px;font-weight:450;margin:0;padding:12px 0;border-top:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
 .agentChoice input{flex-shrink:0;margin-top:3px}
 .agentChoice b{display:block;color:var(--muted);font-size:13px;margin-bottom:3px}
+#agentChoices summary{overflow-wrap:anywhere}
+#agentChoices summary small{display:block;font-weight:450;margin-top:3px}
 @media(min-width:520px){#cardAssistant{margin:auto;border-radius:24px}}
 
 .assistantLaunch+.dictActions{margin-top:0}
@@ -404,6 +412,11 @@ header .coverMark svg{width:22px;height:22px}
 }
 
 /* Card navigation and destination picker */
+.cardActions{margin:-8px 0 10px}
+.cardActions button{width:100%;padding-inline:6px}
+.batchTools{margin-bottom:12px}
+.batchTools button{padding-inline:6px}
+.deleteSummary{max-height:23vh;overflow:auto;margin-block:8px;white-space:pre-line}
 .cardSteps{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;gap:8px;font-size:14px;font-weight:650;margin-bottom:4px}
 .cardSteps button{padding:8px 6px;font-size:14px;min-height:44px}
 .choiceRow{display:flex;gap:10px;align-items:center;min-height:46px;cursor:pointer;overflow-wrap:anywhere}
