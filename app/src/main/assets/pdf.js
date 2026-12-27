@@ -91,7 +91,7 @@ const pdfBooks=(()=>{
    const book=all[0]
    box.querySelector('.grow').innerHTML='Book library<small>'+count(all.length)+'</small>'
    if(book.last){
-    $('homeNext').innerHTML=button(icon('book',22)+'<span class="grow">'+esc(title(book))+
+    $('readingNext').innerHTML=button(icon('book',22)+'<span class="grow">'+esc(title(book))+
      '<small>'+progress(book)+'</small></span><span class="link">Resume</span>',()=>open(book.id),'homeRow','id="resumeBook"')
    }
   }catch{}
@@ -100,7 +100,7 @@ const pdfBooks=(()=>{
   show(header('Book library',()=> home(),button(icon('plus',18)+' Add books',()=> $('pdfFile').click(),'primary','id="pdfAdd" hidden'))+
    '<input id="pdfFile" hidden type="file" multiple accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain" data-change="shelf">'+
    '<div id="pdfShelf" aria-live="polite"></div>'+
-   '<p class="pdfNote">Add PDF, EPUB or TXT files. Books and reading positions stay on this device, separate from vocabulary backups.</p>','home')
+   '<p class="pdfNote">Supports PDF, EPUB and TXT. Books and reading positions stay on this device and aren’t included in backups.</p>','home')
   refreshShelf()
  }
  async function refreshShelf(){
@@ -113,7 +113,6 @@ const pdfBooks=(()=>{
    $('pdfAdd').disabled=false
    if(!all.length){
     shelf.innerHTML=`<section class="pdfEmpty">
-     <h2>Read and collect words</h2><p>Save a word and its sentence as you read, then pick up where you left off.</p>
      ${button('Add books',()=> $('pdfFile').click(),'primary')}</section>`
     return
    }
@@ -260,7 +259,7 @@ const pdfBooks=(()=>{
  async function open(id,file){
   if(!db)return toast(unavailable)
   if(current)return
-  const session=current={dialog:readerDialog(),editor:$('term'),ready:false,jobs:new Set()}
+  const session=current={dialog:readerDialog(),ready:false,jobs:new Set()}
   try{
    const data=file?await file.arrayBuffer():await read(fileKey+id)
    if(!data&&!file){
@@ -653,25 +652,23 @@ const pdfBooks=(()=>{
    </div>
    <div id="quickBody"><div id="quickFields">
     <div class="row"><b class="grow">Card · p. ${page}</b>
-     ${s.editor?'':button('Full editor',()=> pdfBooks.expandQuick(),'link')}
+     ${button('Full editor',()=> pdfBooks.expandQuick(),'link')}
      ${button('Cancel',()=> pdfBooks.hideQuick(),'link')}</div>
     ${field('Word or expression','quickTerm',selected?.term||'','required')}
     <div id="quickMeanings" aria-live="polite"></div>
     <label>Example in context<textarea id="quickExample" rows="2" placeholder="Use this as the answer">${esc(selected?.example||'')}</textarea></label>
     ${field('Definition','quickDefinition','','placeholder="Optional with an example"')}
-    <div class="grid">${select('Language','quickLang',languages,dest?.lang||'en')}
-     ${select('Notebook','quickDeck',dest?deckNames():{'':'My words (new)',...deckNames()},dest?.id||'')}</div>
+     ${select('Notebook','quickDeck',dest?deckNames():{'':'My words (new)',...deckNames()},dest?.id||'')}
     ${dest?'':'<p>Saving a card creates your personal notebook.</p>'}
    </div>
    <div class="grid quickActions">${button('Save draft',()=> pdfBooks.saveQuick(true),'soft')}
      ${button('Save card',()=> pdfBooks.saveQuick(false),'primary')}</div>
    </div>`
   linked.rebuild()
-  const showMeanings=()=>{$('quickMeanings').innerHTML=existingMeanings(val('quickTerm'),val('quickLang'))}
+  const showMeanings=()=>{$('quickMeanings').innerHTML=existingMeanings(val('quickTerm'),mainLang())}
   $('quickTerm').oninput=showMeanings
-  const setLang=()=>{$('quickTerm').lang=$('quickExample').lang=val('quickLang');showMeanings()}
-  $('quickLang').onchange=setLang
-  setLang()
+  $('quickTerm').lang=$('quickExample').lang=$('quickDefinition').lang=mainLang()
+  showMeanings()
   const token=selected&&s.dialog.querySelector('.token.selected')
   keepPage(s,()=>{
    panel.hidden=false
@@ -686,7 +683,7 @@ const pdfBooks=(()=>{
   else $('quickTerm').focus({preventScroll:true})
  }
  function quickData(){
-  const lang=val('quickLang')
+  const lang=mainLang()
   return {term:val('quickTerm'),definition:val('quickDefinition'),example:val('quickExample'),
    origin:current.quickOrigin,lang,definitionLang:lang,deck:val('quickDeck')}
  }
@@ -860,7 +857,7 @@ const pdfBooks=(()=>{
   }
   s.selection={...selectedPhrase(slot?slot.words:s.words,a,b),page}
   $('pdfFlow').hidden=true
-  $('pdfCard').textContent=s.editor?'Use text':'Add card'
+  $('pdfCard').textContent='Add card'
   $('pdfHint').textContent=s.selection.term
   $('pdfClear').hidden=false
   $('pdfCard').disabled=false
@@ -868,16 +865,7 @@ const pdfBooks=(()=>{
  function addCard(){
   const s=current
   if(!s?.ready||s.busy)return
-  if(!s.selection||!s.editor)return quick()
-  const {term,example,page}=s.selection,{name}=s.meta
-  const origin=name+' · p. '+page
-  if([val('term'),val('definition'),val('meaning'),val('example'),val('origin')].some(Boolean)&&
-    !confirm('Replace the current term, definition, translation, example and source with this selection?'))return
-  close()
-  closeReader()
-  fillSelection(term,example)
-  $('origin').value=origin;$('sourceFields').open=true
-  $('term').scrollIntoView({block:'center'})
+  return quick()
  }
  window.addEventListener('pagehide',()=>flush())
  document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()})

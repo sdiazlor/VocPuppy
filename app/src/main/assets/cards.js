@@ -2,7 +2,7 @@
 
 const cardTools=(()=>{
  let route,original
- const snapshot=()=>JSON.stringify([editorData(),val('newName'),chosenCover(),photo,$('passage')?.value||''])
+ const snapshot=()=>JSON.stringify([editorData(),val('newName'),$('passage')?.value||''])
  function start(id,sequence){
   if(!id){route=null;return}
   route=sequence||{ids:($('query')?matches():page==='calendar'?state.words.filter(w=>w.date===word(id).date):byDeck(word(id).deck)).map(w=>w.id)}
@@ -10,11 +10,11 @@ const cardTools=(()=>{
  }
  function controls(){
   const {index,ids}=route
-  return `<div class="cardSteps">
+  return (ids.length>1?`<div class="cardSteps">
     ${button(icon('back',17)+' Previous',()=> cardTools.step(-1),'outline',index<=0?'disabled':'')}
     <span>${index+1} / ${ids.length}</span>
     ${button('Next '+icon('go',17),()=> cardTools.step(1),'outline',index<0||index>=ids.length-1?'disabled':'')}
-    </div>`+button(icon('stack',18)+' Move or copy',()=> cardTools.organize(),'soft full')
+    </div>`:'')+button(icon('stack',18)+' Move or copy',()=> cardTools.organize(),'soft full')
  }
  function remember(){original=snapshot()}
  function changed(){return !!$('term')&&(snapshot()!==original||$('term').dataset.unsaved==='true')}
@@ -108,7 +108,7 @@ const cardTools=(()=>{
    <label class="choiceRow"><input id="keepOriginal" type="checkbox">Keep originals in their notebooks</label>
    ${field('Find notebooks','findDeck','','type="search" placeholder="Search by name"')}
    <p id="moveCount" role="status"></p><div id="destinations"></div>
-   <p class="sub">Pinned notebooks appear first. Existing matches stay untouched. Extra copies share the learning level and start a separate review schedule.</p>`,
+   <p class="sub">Existing matches stay unchanged. Copies share a level but have separate review dates.</p>`,
    'Apply',async()=>{
     const originals=state.words,oldDecks=state.decks
     state.decks=oldDecks.map(x=>({...x,pinned:pinned.has(x.id)}))
@@ -129,7 +129,7 @@ const cardTools=(()=>{
        next={...w,lang,deck:target};moved++
       }else{
        const copy={...w,lang,id:uid(),deck:target}
-       for(const field of ['s','d','last','due','miss','rotation','patternTurn'])delete copy[field]
+       for(const field of ['s','d','last','due','miss','rotation'])delete copy[field]
        extra.push(copy)
       }
      }
@@ -140,7 +140,6 @@ const cardTools=(()=>{
     }
     if(!destinations.length){
      if($('deck'))$('deck').innerHTML=options({...deckNames(),'':'＋ Create notebook'},val('deck'))
-     if($('bulkDeck'))batchOptions()
      toast('Pinned notebooks saved')
     }else{
      back()
@@ -158,7 +157,7 @@ const cardTools=(()=>{
    update()
   }
   const update=()=>{
-   $('moveCount').textContent=selected.size+' selected · Choose one or more notebooks'
+   $('moveCount').textContent=selected.size+' selected'
    $('cardApply').textContent=!selected.size?'Save pins':$('keepOriginal').checked?'Copy':'Move'
    $('cardApply').disabled=!selected.size&&!state.decks.some(x=>!!x.pinned!==pinned.has(x.id))
   }

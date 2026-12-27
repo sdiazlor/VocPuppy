@@ -5,9 +5,8 @@ function dictionaryControls(){
  return `<div class="dictActions">
  ${button(icon('search',17)+' Search Wiktionary',()=> searchDictionary(),'link')}
  ${button('More dictionaries',()=> toggleSources(),'link','id="moreSources" aria-expanded="false" aria-controls="sources"')}</div>
- <p class="providerNote">Search sends the term and language to FreeDictionaryAPI.com for Wiktionary results.</p>
+ <p class="providerNote">Search sends the term and language to FreeDictionaryAPI.com.</p>
  <div id="sources" hidden>
- <p>Look up the term and share a definition or example with VocPuppy.</p>
  <div class="dictLinks">${Object.entries({wordreference:'WordReference',cambridge:'Cambridge',reverso:'Reverso Context'}).map(([key,title])=>button(title+' ↗',()=> lookup(key),'outline')).join('')}</div>
  </div>
  <div id="definitions" aria-live="polite"></div>`
@@ -20,28 +19,17 @@ function openExternal(url){
  if(native)prompt('url',url)
  else window.open(url,'_blank','noopener,noreferrer')
 }
-function lookup(provider='google'){
- const lang=val('direction'),term=val('term').replace(/\s+/g,' ')
+function lookup(provider){
+ const lang=$('term').lang,term=val('term').replace(/\s+/g,' ')
  if(!term)return toast('Enter a word or expression')
  const q=encodeURIComponent(term),en=lang==='en',pair=en?'english-spanish':'spanish-english'
  const links={
   wordreference:'https://www.wordreference.com/es/'+(en?'translation.asp?tranword=':'en/translation.asp?spen=')+q,
   cambridge:'https://dictionary.cambridge.org/dictionary/'+pair+'/'+encodeURIComponent(norm(term).replace(/ /g,'-')),
   reverso:'https://context.reverso.net/translation/'+pair+'/'+q.replaceAll('%20','+'),
-  google:'https://translate.google.com/?sl='+lang+'&tl='+opposite(lang)+'&text='+q+'&op=translate'
  }
  openExternal(links[provider])
 }
-async function pasteMeaning(){
- const input=$('meaning')
- try{
-  const text=native?prompt('clipboard',''):await navigator.clipboard.readText()
-  if(input!==$('meaning'))return
-  if(text?.trim()){input.value=text.trim().replace(/\s+/g,' ');return}
- }catch{}
- input.focus();toast('Press and hold the translation field and choose Paste')
-}
-// Keep definitions separate even when two senses translate to the same word.
 function dictionaryChoices(json,lang){
  const results=new Map()
  const clean=items=>(items||[]).filter(s=>typeof s==='string'&&s.trim()).map(s=>s.trim().replace(/\s+/g,' '))
@@ -51,9 +39,7 @@ function dictionaryChoices(json,lang){
   const definition=typeof sense.definition==='string'?sense.definition.trim():''
   if(definition){
    const key=kind+'|'+norm(definition)
-   const result=results.get(key)||{definition,pos:kind,examples:[],translations:[]}
-   const translations=(sense.translations||[]).filter(t=>t.language?.code===opposite(lang)).map(t=>t.word)
-   result.translations=[...new Set([...result.translations,...clean(translations)])]
+   const result=results.get(key)||{definition,pos:kind,examples:[]}
    result.examples=[...new Set([...result.examples,...clean(sense.examples)])]
    results.set(key,result)
   }
@@ -104,7 +90,7 @@ function applySense(c,wiki){
   addExample(text)
  }
  $('definition').value=c.definition
- $('definitionLang').value='en';syncDefinitionLang()
+ $('definition').lang='en'
  if(!val('pos')||$('pos').dataset.auto==='true'){
   setType(c.pos);$('pos').dataset.auto='true'
  }
@@ -120,17 +106,9 @@ function applySense(c,wiki){
   extras.appendChild(item)
  }
  if(!val('example'))extras.textContent='This meaning has no example. Write a sentence or share one from your reading.'
- const translations=$('translations')
- translations.replaceChildren()
- if($('meaning').dataset.suggested===$('meaning').value)$('meaning').value=''
- for(const text of c.translations){
-  const item=document.createElement('button')
-  item.textContent=text;item.className='soft'
-  item.onclick=()=>{$('meaning').value=text;$('meaning').dataset.suggested=text}
-  translations.appendChild(item)
- }
  const credit='Wiktionary · FreeDictionaryAPI.com · CC BY-SA 4.0 · '+wiki
- if(!val('notes').includes(credit))$('notes').value=[val('notes'),credit].filter(Boolean).join(' — ')
+ const legacy=$('term').legacy
+ if(!legacy.notes?.includes(credit)&&!legacy.attribution?.includes(credit))legacy.attribution=[legacy.attribution,credit].filter(Boolean).join(' — ')
  renderExampleAudio();clearDictionary();toggleSources(false)
  $('definition').scrollIntoView({block:'center'})
 }
@@ -140,7 +118,7 @@ function clearDictionary(){
  if($('definitions')){delete $('definitions').choices;$('definitions').replaceChildren()}
 }
 async function searchDictionary(){
- const term=norm(val('term')).replace(/\s+/g,' ').replaceAll('’',"'"),lang=val('direction')
+ const term=norm(val('term')).replace(/\s+/g,' ').replaceAll('’',"'"),lang=$('term').lang
  if(!term)return toast('Enter a word or expression')
  if(term.length>160||!/[a-záéíóúüñ]/i.test(term))return toast('Choose a shorter word or expression')
  clearDictionary()
@@ -149,7 +127,7 @@ async function searchDictionary(){
  const timeout=setTimeout(()=>request.abort(),12000)
  panel.textContent='Searching Wiktionary…'
  try{
-  const response=await fetch('https://freedictionaryapi.com/api/v1/entries/'+lang+'/'+encodeURIComponent(term)+'?translations=true',
+  const response=await fetch('https://freedictionaryapi.com/api/v1/entries/'+lang+'/'+encodeURIComponent(term),
    {signal:request.signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'})
   if(!response.ok&&response.status!==404)throw Error()
   const json=response.ok?await response.json():{}
@@ -204,7 +182,6 @@ function importText(text){
  if(link){$('origin').value=link;$('sourceFields').open=true}
  const entry=sharedDictionary(text)
  if(entry){
-  $('direction').value=entry.lang;syncDirection()
   closeReader();fillSelection(entry.term,'')
   return
  }
@@ -214,7 +191,7 @@ function importText(text){
  }
  const pair=text.trim().match(/^([^\n\t→]{1,160}?)(?:\t|→|\s+·\s+)([^\n\t→]{1,300})$/)
  if(pair&&pair[1].trim()&&pair[2].trim()){
-  closeReader();fillSelection(pair[1].trim(),'');$('translation').open=true;$('meaning').value=pair[2].trim()
+  closeReader();fillSelection(pair[1].trim(),'');$('definition').value=pair[2].trim()
   return
  }
  loadText(text)

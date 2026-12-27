@@ -27,6 +27,15 @@ public class Bridge extends WebChromeClient {
                 result.confirm(host.clipboardText());
                 return true;
             }
+            if ("feedback".equals(cmd)) {
+                try {
+                    host.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ReleaseAsset.REPO + "/issues/new")));
+                    result.confirm("opened");
+                } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                    result.cancel();
+                }
+                return true;
+            }
             if ("assistantKey".equals(cmd)) {
                 String reply = AssistantKeys.handle(host, value);
                 if (reply == null) result.cancel();

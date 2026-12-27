@@ -1,6 +1,5 @@
 const languages={en:'English',es:'Spanish'}
 const opposite=lang=>lang==='en'?'es':'en'
-const directions={en:'English → Spanish',es:'Spanish → English'}
 const day=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 function shift(date,n){const d=new Date(date+'T12:00:00');d.setDate(d.getDate()+n);return day(d)}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10)
@@ -40,10 +39,10 @@ const registers={'':'Unspecified',neutral:'Neutral',formal:'Formal',informal:'In
 const levelOf=w=>w.known?'mastered':w.level&&w.level!=='mastered'?w.level:'new'
 function markLevel(w,level){w.level=level;w.known=level==='mastered'}
 const lines=text=>(text||'').split('\n').map(s=>s.trim()).filter(Boolean)
-const practiceFields=['topic','register','origin','situation','responses','pattern','variants','level']
+const practiceFields=['topic','register','origin','situation','responses','level']
 const demoPractice=[
  {topic:'Animals',situation:'A friend asks about your puppy. Tell her the puppy is asleep.',responses:'The puppy is asleep.\nMy puppy is sleeping.'},
- {topic:'Plans',register:'neutral',situation:'You have just arranged to meet someone. Tell them you are excited to see them.',responses:'I look forward to seeing you.\nI can’t wait to see you.',pattern:'I look forward to ___.',variants:'Seeing each other again → seeing you again\nGetting a reply → hearing from you\nWorking together → working together'},
+ {topic:'Plans',register:'neutral',situation:'You have just arranged to meet someone. Tell them you are excited to see them.',responses:'I look forward to seeing you.\nI can’t wait to see you.'},
  {topic:'Conversation',situation:'The room feels tense. Suggest a game to help everyone relax.',responses:'Let’s play a game to break the ice.\nHow about a game to break the ice?'}
 ]
 function fresh(){
@@ -86,10 +85,12 @@ function review(w,ok,today){
  }
  Object.assign(w,{s:Math.max(.1,s),d,last:today,due:ok?shift(today,Math.max(1,Math.min(36500,Math.round(s)))):today,miss:!ok})
 }
-// Keep column 2 as the legacy translation and column 12 as the manual check.
-const legacyColumns=['term','meaning','pos','syn','example','notes','tags','gender','related','date','lang']
-const columns=[...legacyColumns,'definition','definitionLang',...practiceFields]
-const csvColumns=[...legacyColumns,'known','definition','definitionLang',...practiceFields]
+// Preserve old data in JSON backups while keeping retired fields out of search and CSV exports.
+const cardColumns=['term','meaning','pos','syn','example','tags','gender','related','date','lang']
+const detailsColumns=['definition','definitionLang',...practiceFields]
+const columns=[...cardColumns,...detailsColumns]
+const backupColumns=[...columns,'notes','attribution','pattern','variants']
+const csvColumns=[...cardColumns,'known',...detailsColumns]
 function csv(words){
  const quote=s=>'"'+String(s||'').replace(/"/g,'""')+'"'
  return '\ufeff'+[csvColumns,...words.map(w=>csvColumns.map(k=>k==='known'?(w.known?'1':'0'):k==='level'?levelOf(w):w[k]))].map(r=>r.map(quote).join(',')).join('\r\n')
@@ -113,7 +114,9 @@ function parseCsv(src){
   else f+=c
  }
  if(q||!rows.length)throw Error('Empty CSV or unclosed quotes')
- let headers=csvColumns
+ // Headerless files retain the original positional schema.
+ let headers=['term','meaning','pos','syn','example','notes','tags','gender','related','date','lang','known',
+  'definition','definitionLang','topic','register','origin','situation','responses','pattern','variants','level']
  if(/^(word|palabra|term|término)$/i.test(rows[0][0])){
   const keys=rows.shift().map(norm)
   if(keys.some(k=>['definition','meaning','translation','example',...practiceFields].includes(k))){
@@ -129,23 +132,28 @@ function parseCsv(src){
   if(!/^\d{4}-\d\d-\d\d$/.test(w.date))w.date=day()
   if(w.definitionLang&&!Object.hasOwn(languages,w.definitionLang))throw Error('Invalid definition language')
   markLevel(w,/^(1|true|yes|sí|si)$/i.test(get('known'))?'mastered':w.level||'new')
-  if(!validPractice(w))throw Error('Check the level, register and pattern variations')
+  if(!validPractice(w))throw Error('Check the level and register')
   return w
  })
 }
-function patternParts(w){
- return lines(w.variants).map(line=>{
-  const split=line.indexOf('→')
-  return split<0?{cue:'',fill:line}:{cue:line.slice(0,split).trim(),fill:line.slice(split+1).trim()}
- })
-}
 function validPractice(w){
- return (!w.level||Object.hasOwn(levels,w.level))&&(!w.register||Object.hasOwn(registers,w.register))&&
-  (!w.pattern&&!w.variants||w.pattern?.split('___').length===2&&lines(w.variants).length>0&&patternParts(w).every(v=>v.fill))
+ return (!w.level||Object.hasOwn(levels,w.level))&&(!w.register||Object.hasOwn(registers,w.register))
+}
+function validGrammar(lessons){
+ if(lessons===undefined)return true
+ if(!Array.isArray(lessons))return false
+ const ids=new Set(),nonempty=s=>typeof s==='string'&&s.trim()
+ for(const l of lessons){
+  if(!l||typeof l.id!=='string'||ids.has(l.id)||(!/^u[a-z0-9]+$/.test(l.id)&&!grammarLessons.some(g=>g.id===l.id))||
+   !nonempty(l.title)||!nonempty(l.group)||typeof l.form!=='string'||!['en','es'].includes(l.lang)||
+   !Array.isArray(l.blocks)||!l.blocks.length||!l.blocks.every(b=>b&&['text','example'].includes(b.type)&&nonempty(b.text)))return false
+  ids.add(l.id)
+ }
+ return true
 }
 function restore(raw,parsed=JSON.parse(raw)){
  const s=parsed.version===1?migrate(parsed):parsed,id=x=>typeof x==='string'&&/^[a-z0-9]+$/.test(x),date=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d$/.test(x)&&Number.isFinite(Date.parse(x))
- if(s.version!==2||!Array.isArray(s.decks)||!Array.isArray(s.words)||!Array.isArray(s.events)||!Array.isArray(s.sessions)||!Number.isInteger(s.goal)||s.goal<1||s.goal>999)throw Error()
+ if((s.mainLang!==undefined&&!['en','es'].includes(s.mainLang))||s.version!==2||!Array.isArray(s.decks)||!Array.isArray(s.words)||!Array.isArray(s.events)||!Array.isArray(s.sessions)||!Number.isInteger(s.goal)||s.goal<1||s.goal>999)throw Error()
  let ids=new Set()
  for(const d of s.decks){if(('color' in d&&!validColor(d.color))||('quota' in d&&(!Number.isInteger(d.quota)||d.quota<0||d.quota>999))||!id(d.id)||ids.has(d.id)||typeof d.name!=='string'||typeof d.lang!=='string'||typeof d.to!=='string'||typeof d.symbol!=='string'||!Object.hasOwn(languages,d.lang)||d.to!==opposite(d.lang)||!Object.hasOwn(paths,d.symbol))throw Error();ids.add(d.id)}
  s.decks.forEach((d,i)=>{
@@ -153,20 +161,20 @@ function restore(raw,parsed=JSON.parse(raw)){
   if(!d.color)d.color=defaultColor(i)
  })
  if(s.inbox===undefined)s.inbox=[]
- if(!Array.isArray(s.inbox))throw Error()
+ if(!Array.isArray(s.inbox)||!validGrammar(s.grammar))throw Error()
  const seen=new Set()
  for(const draft of s.inbox){
   if(!id(draft.id)||seen.has(draft.id)||typeof draft.term!=='string'||!draft.term.trim()||!date(draft.date)||
    !Object.hasOwn(languages,draft.lang)||!Object.hasOwn(languages,draft.definitionLang)||typeof draft.deck!=='string'||
    (draft.pendingDeck&&(typeof draft.pendingDeck.name!=='string'||!Object.hasOwn(paths,draft.pendingDeck.symbol)||!validColor(draft.pendingDeck.color)))||
-   columns.some(k=>k in draft&&typeof draft[k]!=='string')||draft.photo&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(draft.photo))throw Error()
+   backupColumns.some(k=>k in draft&&typeof draft[k]!=='string')||draft.photo&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(draft.photo))throw Error()
   seen.add(draft.id)
  }
  for(const w of s.words){
   if(w.definitionLang&&!Object.hasOwn(languages,w.definitionLang))throw Error()
   if('known' in w&&typeof w.known!=='boolean')throw Error()
-  if((w.lang&&!Object.hasOwn(languages,w.lang))||!id(w.id)||seen.has(w.id)||!ids.has(w.deck)||!date(w.date)||!w.term||!gloss(w)||columns.some(k=>k in w&&typeof w[k]!=='string')||w.photo&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(w.photo))throw Error()
-  if(!validPractice(w)||['rotation','patternTurn'].some(k=>k in w&&(!Number.isSafeInteger(w[k])||w[k]<0)))throw Error()
+  if((w.lang&&!Object.hasOwn(languages,w.lang))||!id(w.id)||seen.has(w.id)||!ids.has(w.deck)||!date(w.date)||!w.term||!gloss(w)||backupColumns.some(k=>k in w&&typeof w[k]!=='string')||w.photo&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(w.photo))throw Error()
+  if(!validPractice(w)||['rotation'].some(k=>k in w&&(!Number.isSafeInteger(w[k])||w[k]<0)))throw Error()
   markLevel(w,levelOf(w))
   if(w.s&&(!Number.isFinite(w.s)||!Number.isFinite(w.d)||!date(w.last)||!date(w.due)))throw Error()
   seen.add(w.id)
@@ -182,7 +190,7 @@ function restore(raw,parsed=JSON.parse(raw)){
 function updateSampleText(s){
  const oldDemo=[
  {topic:'Animales',situation:'Una amiga te pregunta cómo está tu cachorro. Dile que está durmiendo.',responses:'The puppy is asleep.\nMy puppy is sleeping.'},
- {topic:'Planes',register:'neutral',situation:'Acabas de concertar una cita. Expresa que tienes ganas de ver a la otra persona.',responses:'I look forward to seeing you.\nI can’t wait to see you.',pattern:'I look forward to ___.',variants:'Volver a veros → seeing you again\nRecibir una respuesta → hearing from you\nTrabajar juntos → working together'},
+ {topic:'Planes',register:'neutral',situation:'Acabas de concertar una cita. Expresa que tienes ganas de ver a la otra persona.',responses:'I look forward to seeing you.\nI can’t wait to see you.'},
  {topic:'Conversación',situation:'Hay tensión en la sala. Propón un juego para que todos se sientan cómodos.',responses:'Let’s play a game to break the ice.\nHow about a game to break the ice?'}
 ]
 
@@ -192,7 +200,7 @@ function updateSampleText(s){
   for(const w of s.words.filter(w=>w.deck===d.id)){
    const i=samples.findIndex(([term,meaning,example])=>w.term===term&&w.meaning===meaning&&w.example===example)
    if(i<0)continue
-   for(const k of ['topic','situation','variants']){
+   for(const k of ['topic','situation']){
     if(w[k]&&w[k]===oldDemo[i][k]&&w[k]!==demoPractice[i][k]){w[k]=demoPractice[i][k];changed=true}
    }
   }

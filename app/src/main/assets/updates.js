@@ -73,5 +73,5 @@ const updates=(()=>{
   document.body.append(d);render();d.showModal()
  }
  document.addEventListener('visibilitychange',()=>{if(!native&&!document.hidden)check()})
- return {check,receive,install,render,focus,newer}
+ return {repo,check,receive,install,render,focus,newer}
 })()

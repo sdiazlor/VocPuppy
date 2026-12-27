@@ -1,12 +1,5 @@
-// TXT and EPUB passages are temporary. PDFs use the persistent library in pdf.js.
+// Temporary passages from Home or shared text. Books use the persistent library.
 let reader
-function readerControls(){
- reader=null
- return `<div class="grid sources">
- ${button(icon('clipboard',19)+' Paste text',()=> pasteText(),'soft')}
- ${button(icon('book',19)+' Open book',()=> $('bookFile').click(),'outline')}</div>
- <input id="bookFile" type="file" multiple accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf" hidden data-change="bookFile">`
-}
 function openReader(){
  const panel=$('reader')
  $('saveMore').hidden=true
@@ -15,29 +8,6 @@ function openReader(){
  panel.innerHTML=`<label>Book text or excerpt<textarea id="passage" rows="4" placeholder="Paste an excerpt here…">${esc(reader?.text||'')}</textarea></label>
  ${button('Select words',()=> loadText(val('passage')),'soft full')}
  <p class="sub">You can also select a passage in your reader and share it with VocPuppy.</p>`
-}
-async function pasteText(){
- const panel=$('reader')
- try{
-  const text=native?prompt('clipboard',''):await navigator.clipboard.readText()
-  if(panel!==$('reader'))return
-  if(text?.trim())return importText(text)
- }catch{}
- openReader();$('passage').focus();toast('Press and hold the field and choose Paste')
-}
-async function readBook(file){
- if(!file)return
- if(/\.pdf$/i.test(file.name)||file.type==='application/pdf')return pdfBooks.importFile(file)
- const panel=$('reader')
- const epub=/\.epub$/i.test(file.name)||file.type==='application/epub+zip'
- if(file.size>(epub?32:10)*1024*1024)return toast('Choose an EPUB up to 32 MB or a TXT up to 10 MB')
- try{
-  const text=epub?await epubText(file):await file.text()
-  if(panel!==$('reader'))return
-  if(text.includes('\0')||text.startsWith('%PDF')||text.startsWith('PK\x03\x04'))throw Error()
-  $('origin').value=file.name;$('sourceFields').open=true
-  loadText(text,false)
- }catch{toast(epub?'Could not read the EPUB. Try sharing text from your reader.':'Choose a UTF-8 TXT or an unprotected EPUB')}
 }
 async function receiveText(text){
  if(!text?.trim())return
@@ -49,12 +19,11 @@ async function receiveText(text){
   const dialog=document.createElement('dialog')
   dialog.id='shareDialog'
   dialog.innerHTML='<h2>Shared text</h2><p class="break sub">'+esc(text)+'</p>'+
-    button('Use as definition',null,'primary full')+button('Add as example',null,'soft full')+button('Use as translation',null,'outline full')+button('Save as source',null,'outline full')+button('Create another card',null,'outline full')+button('Cancel',null,'link full')
-  const [define,example,use,source,create,cancel]=dialog.querySelectorAll('button')
+    button('Use as definition',null,'primary full')+button('Add as example',null,'soft full')+button('Save as source',null,'outline full')+button('Create another card',null,'outline full')+button('Cancel',null,'link full')
+  const [define,example,source,create,cancel]=dialog.querySelectorAll('button')
   const value=text.trim().replace(/\s+/g,' ')
   define.onclick=()=>{$('definition').value=value;dialog.close()}
   example.onclick=()=>{addExample(value);dialog.close()}
-  use.onclick=()=>{$('translation').open=true;$('meaning').value=value;dialog.close()}
   source.onclick=()=>{$('origin').value=value;$('sourceFields').open=true;dialog.close()}
   create.onclick=()=>{dialog.close();cardTools.leave(()=>{editWord();importText(text)})}
   cancel.onclick=()=>dialog.close()
@@ -63,14 +32,9 @@ async function receiveText(text){
   return
  }
  if($('term'))return cardTools.leave(()=>{editWord();importText(text)})
+ if($('lessonBlocks')&&(root.inert||!confirm('Discard unsaved lesson changes and open the shared text?')))return
  if(($('card')||$('name')||$('goal'))&&!confirm('Leave this screen and open the shared text?'))return
  editWord()
- importText(text)
-}
-function pasteTerm(event){
- const text=event.clipboardData?.getData('text/plain')
- if(!text||!text.trim()||val('term')||!$('reader'))return
- event.preventDefault()
  importText(text)
 }
 function loadText(raw,auto=true){
@@ -102,7 +66,7 @@ function renderPassage(text,starts,auto){
  <p>Tap a word. For an expression, tap the first and last words.</p>
  ${starts.length>1?`<div class="row pager">${circle('back',()=> showPassage(reader.page-1),'Previous page')}<span class="grow center" id="position"></span>${circle('go',()=> showPassage(reader.page+1),'Next page')}</div>
  <form class="row" data-submit="findPassage"><input id="findText" aria-label="Search book" placeholder="Search book"><button class="link">Search</button></form>`:''}
- <div id="passageWords" lang="${val('direction')}"></div>
+ <div id="passageWords" lang="${$('term').lang}"></div>
  <div class="row">${button('New selection',()=> resetRange(),'link grow')}${button('Use all',()=> selectAllText(),'link grow',text.length>900?'hidden':'')}</div>`
  showPassage(0)
  if(auto&&text.length<=100&&text.split(/\s+/).length<=8&&!text.includes('\n'))selectAllText()
@@ -177,8 +141,7 @@ function selectedPhrase(text,start,end){
 }
 function fillSelection(term,example){
  if(val('term')!==term){
-  $('definition').value='';$('definitionLang').value=val('direction');syncDefinitionLang()
-  $('meaning').value='';$('translation').open=false
+  $('definition').value='';$('definition').lang=$('term').lang
   if($('pos').dataset.auto==='true')setType('')
   $('example').suggested=null
  }
