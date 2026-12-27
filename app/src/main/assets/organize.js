@@ -257,3 +257,80 @@ async function applyBatch(){
  if(submit===$('bulkApply'))listReturn()()
  toast(changed+' updated'+(skipped?' · '+skipped+' already in the destination':''))
 }
+
+// Selection survives filtering. Apply to notebook IDs, never to the current search alone.
+function manageNotebooks(){
+ const selected=new Set(),decks=orderedDecks(),counts=new Map()
+ for(const w of state.words)counts.set(w.deck,(counts.get(w.deck)||0)+1)
+ show(header('Manage notebooks',books)+
+  field('Find notebooks','deckSearch','','type="search"')+
+  '<div class="row"><b id="deckCount" class="grow" role="status"></b>'+button('Select all',null,'link','id="deckAll"')+'</div>'+
+  select('Action','deckAction',{pin:'Pin to the top',unpin:'Unpin',quota:'Set daily card limit',merge:'Merge notebooks',remove:'Delete notebooks'},'pin')+
+  '<div id="deckOptions"></div>'+button('Apply',null,'primary full','id="deckApply"')+
+  '<div id="deckChoices"></div>','book',books)
+ const list=$('deckChoices'),submit=$('deckApply'),all=$('deckAll')
+ const matches=()=>decks.filter(d=>norm(d.name).includes(norm(val('deckSearch'))))
+ function update(){
+  const rows=matches(),hidden=selected.size-rows.filter(d=>selected.has(d.id)).length
+  $('deckCount').textContent=selected.size+' selected'+(hidden?' · '+hidden+' hidden':'')
+  all.disabled=!rows.length
+  all.textContent=rows.length&&rows.every(d=>selected.has(d.id))?'Deselect matches':val('deckSearch')?'Select matches':'Select all'
+  const action=val('deckAction')
+  submit.disabled=selected.size<(action==='merge'?2:1)
+  submit.textContent=action==='remove'?'Delete selected':action==='merge'?'Merge selected':'Apply'
+  submit.className=(action==='remove'?'danger':'primary')+' full'
+  if(action==='merge'){
+   const dest=$('mergeInto')?.value
+   $('deckOptions').innerHTML=select('Keep this notebook','mergeInto',Object.fromEntries(decks.filter(d=>selected.has(d.id)).map(d=>[d.id,d.name])),dest)+
+    '<p class="sub">Select at least two notebooks. All cards and drafts move to the one you keep. Its cover, linked book and settings remain.</p>'
+  }
+ }
+ function render(){
+  list.innerHTML=matches().map(d=>`<label class="tile deckChoice"><input type="checkbox" value="${esc(d.id)}" ${selected.has(d.id)?'checked':''}>
+   ${coverMark(d.symbol,coverColor(d))}<span class="grow">${d.pinned?'★ ':''}${esc(d.name)}<small>${cardCount(counts.get(d.id)||0)} · ${languages[d.lang]}${d.quota?' · '+d.quota+'/day':''}</small></span></label>`).join('')||empty('No notebooks found.')
+  update()
+ }
+ $('deckSearch').oninput=render
+ list.onchange=({target})=>{if(target.checked)selected.add(target.value);else selected.delete(target.value);update()}
+ all.onclick=()=>{
+  const rows=matches(),clear=rows.every(d=>selected.has(d.id))
+  for(const d of rows)if(clear)selected.delete(d.id);else selected.add(d.id)
+  render()
+ }
+ $('deckAction').onchange=()=>{
+  $('deckOptions').innerHTML=val('deckAction')==='quota'?field('Daily limit per notebook','deckQuota','','type="number" min="1" max="999" placeholder="Leave blank to remove the limit"'):''
+  update()
+ }
+ submit.onclick=async()=>{
+  if(submit.disabled)return
+  const action=val('deckAction'),keep=$('mergeInto')?.value||'',quota=$('deckQuota')
+  if(quota&&!quota.reportValidity())return
+  const remove=action==='remove'||action==='merge'
+  const affected=decks.filter(d=>selected.has(d.id)&&d.id!==keep)
+  const ids=new Set(affected.map(d=>d.id))
+  if(remove){
+   const count=affected.reduce((n,d)=>n+(counts.get(d.id)||0),0)
+   const message=keep?'Move '+cardCount(count)+' into “'+deck(keep).name+'” and remove the other notebooks':'Delete '+cardCount(count)+' and these notebooks'
+   const answer=await chooseAction(keep?'Merge notebooks?':'Delete notebooks?',message+' ('+affected.map(d=>d.name).join(', ')+'). Drafts and book files are kept. This cannot be undone.',[
+    ['cancel','Cancel'],['apply',keep?'Merge notebooks':'Delete notebooks',keep?'primary':'danger']])
+   if(answer!=='apply'||!submit.isConnected)return
+  }
+  const before={decks:state.decks,words:state.words,inbox:state.inbox,lastDeck:state.lastDeck}
+  if(remove){
+   // Resolve inherited languages while the source notebooks still exist.
+   state.words=keep?state.words.map(w=>ids.has(w.deck)?{...w,lang:sourceLang(w),deck:keep}:w):state.words.filter(w=>!ids.has(w.deck))
+   state.inbox=state.inbox.map(d=>ids.has(d.deck)?{...d,deck:keep}:d)
+   if(ids.has(state.lastDeck))state.lastDeck=keep
+   state.decks=state.decks.filter(d=>!ids.has(d.id))
+  }else{
+   const patch=quota?{quota:Number(quota.value)}:{pinned:action==='pin'}
+   state.decks=state.decks.map(d=>ids.has(d.id)?{...d,...patch}:d)
+  }
+  root.inert=nav.inert=true
+  try{
+   if(!await linked.persist()){Object.assign(state,before);linked.rebuild();return}
+   if(submit.isConnected){books();toast(selected.size+' notebook'+(selected.size===1?'':'s')+' updated')}
+  }finally{root.inert=nav.inert=false}
+ }
+ render()
+}

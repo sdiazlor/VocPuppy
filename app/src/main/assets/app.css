@@ -526,3 +526,37 @@ main:has(#saveWord){scroll-padding-top:80px}
  .listFilters .tabs button{padding-inline:7px}
  .listFilters .filterBox summary{font-size:13px}
 }
+
+/* Conversational vocabulary search */
+.chatTurn,#chatPreview{overflow-wrap:anywhere;white-space:pre-line}
+.chatItem{display:flex;align-items:flex-start;gap:12px;padding:12px 0;margin:0;border-top:1px solid var(--line);font-weight:400}
+.chatItem input{flex-shrink:0;margin-top:4px}
+.chatItem strong,.chatItem small,.chatItem em{display:block}
+.chatItem small{color:var(--link);font-weight:600}
+.chatItem em{color:var(--muted);margin-top:4px}
+#chatSelection{margin-top:12px}
+#agentSetup .agentTerm{margin-bottom:14px}
+#agentSetup .choiceRow{align-items:flex-start}
+#agentSetup .choiceRow input{flex-shrink:0;margin-top:3px}
+
+/* Notebooks and vocabulary grouped by term */
+#deckChoices{margin-top:12px}
+.deckChoice{cursor:pointer;overflow-wrap:anywhere}
+.deckChoice input{flex-shrink:0}
+.deckChoice:has(:checked){background:var(--tint);border-color:var(--blue)}
+#results .termGroup{display:block;overflow-wrap:anywhere}
+.termGroup>.row strong{font-size:19px}
+.termGroup .senseRow{display:flex;align-items:flex-start;gap:6px;border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.word button.addSense{width:auto;margin-top:6px}
+.senseExample,.savedSense em{white-space:pre-line;color:var(--muted)}
+.savedSense{display:grid;gap:4px;padding-block:8px;overflow-wrap:anywhere;border-top:1px solid var(--line)}
+.savedSense .link{min-height:36px;padding:0;justify-content:flex-start}
+.savedSense em,.savedSense small{font-size:14px}
+.existingSenses,#suggestion:not(:empty){border-radius:14px;background:var(--tint);padding:10px 12px;margin:6px 0 12px}
+#progress{font-weight:650}
+/* Native one-finger scrolling stays enabled, pinch belongs to the open book. */
+#pdfReader,#pdfPane,#quickBody{touch-action:pan-x pan-y}
+
+.wordTools{flex:none;text-align:center}
+.word .wordTools button.link{width:100%;font-size:13px}
+.word .wordTools>div{display:flex}

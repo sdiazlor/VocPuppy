@@ -67,7 +67,9 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve(process
   await reload()
   assert.equal(await ev('state.goal'),21)
   await ev('setupQuiz();chooseMode(1);startQuiz()')
-  await p.click('#ans0');await p.waitForFunction(()=>quiz.recorded)
+  // A correct answer can schedule lagoon for tomorrow and remove it from the widget test below.
+  const wrong=await ev('quiz.choices.findIndex(answer=>answer!==studyPair(currentWord(),quiz.lang).back)')
+  await p.click('#ans'+wrong);await p.waitForFunction(()=>quiz.recorded)
   assert.equal(await ev('document.activeElement.id'),'feedback')
   await click('Back');await reload()
   assert.equal(await ev('state.events.filter(e=>state.words.some(w=>w.id===e.id)).length'),1)

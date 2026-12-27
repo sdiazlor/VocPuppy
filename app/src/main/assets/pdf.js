@@ -246,6 +246,7 @@ const pdfBooks=(()=>{
   $('toast').textContent=''
   d.append($('toast'))
   document.body.append(d);d.showModal()
+  bindBookZoom(d)
   return d
  }
  async function open(id,file){
@@ -401,16 +402,78 @@ const pdfBooks=(()=>{
   }else if(m.text)$('pdfText').style.fontSize=(18+m.font*2)+'px'
   else $('pdfCanvas').style.width=(100+m.zoom*50)+'%'
  }
+ function setZoom(s,level,anchor){
+  const m=s.meta,pane=$('pdfPane'),key=m.text?'font':'zoom'
+  const next=Math.max(m.text?-1:0,Math.min(4,Math.round(level*100)/100))
+  if(m[key]===next)return
+  const before=position(pane)
+  m[key]=next
+  applyZoom(m)
+  if(anchor?.element.isConnected){
+   const rect=anchor.element.getBoundingClientRect()
+   pane.scrollLeft+=rect.left+rect.width*anchor.fx-anchor.x
+   pane.scrollTop+=rect.top+rect.height*anchor.fy-anchor.y
+  }else restore(pane,before)
+  controls(s);follow(s)
+  if(!$('quickCard').hidden)zoomButtons(s)
+  schedule(s)
+ }
  function zoom(delta){
   const s=current
   if(!s?.ready||s.busy)return
-  const m=s.meta,pane=$('pdfPane'),key=m.text?'font':'zoom',before=position(pane)
-  m[key]=Math.max(m.text?-1:0,Math.min(4,m[key]+delta))
-  applyZoom(m);restore(pane,before);controls(s);follow(s)
-  if(!$('quickCard').hidden)zoomButtons(s)
+  const level=s.meta.text?s.meta.font:s.meta.zoom
+  setZoom(s,delta>0?Math.floor(level)+1:Math.ceil(level)-1)
   flush()
  }
-// Page offsets are local to the visible page. Replacing a placeholder above
+ // Keep the page point (or text token) under the fingers as content reflows.
+ function bindBookZoom(dialog){
+  const pane=$('pdfPane')
+  let pinch
+  function anchorAt(x,y){
+   const hit=document.elementFromPoint(x,y)
+   if(!pane.contains(hit))return null
+   const element=hit?.closest('.token,canvas,.pageText,.flowItem')||pane.firstElementChild
+   const rect=element.getBoundingClientRect()
+   return {element,x,y,fx:(x-rect.left)/Math.max(1,rect.width),fy:(y-rect.top)/Math.max(1,rect.height)}
+  }
+  function size(m){return m.text?18+m.font*2:100+m.zoom*50}
+  function scale(s,value,anchor){
+   setZoom(s,s.meta.text?(value-18)/2:(value-100)/50,anchor)
+  }
+  const span=(a,b)=>Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))
+  dialog.addEventListener('touchstart',e=>{
+   if(e.touches.length<2)return
+   e.preventDefault()
+   const s=current
+   if(!s?.ready||s.busy||e.touches.length!==2)return
+   const [a,b]=e.touches
+   pinch={distance:span(a,b),size:size(s.meta),anchor:anchorAt((a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2)}
+  },{passive:false})
+  dialog.addEventListener('touchmove',e=>{
+   if(!pinch||e.touches.length!==2)return
+   e.preventDefault()
+   if(!current?.ready||current.busy)return
+   const [a,b]=e.touches
+   if(pinch.anchor){
+    pinch.anchor.x=(a.clientX+b.clientX)/2
+    pinch.anchor.y=(a.clientY+b.clientY)/2
+   }
+   scale(current,pinch.size*span(a,b)/pinch.distance,pinch.anchor)
+  },{passive:false})
+  function end(){
+   if(pinch){pinch=null;flush()}
+  }
+  dialog.addEventListener('touchend',end)
+  dialog.addEventListener('touchcancel',end)
+  dialog.addEventListener('wheel',e=>{
+   if(!e.ctrlKey&&!e.metaKey)return
+   e.preventDefault()
+   const s=current
+   if(!s?.ready||s.busy)return
+   scale(s,size(s.meta)*Math.exp(-e.deltaY*(e.deltaMode?0.12:0.01)),anchorAt(e.clientX,e.clientY))
+  },{passive:false})
+ }
+ // Page offsets are local to the visible page. Replacing a placeholder above
  // it must not change the reader's location, even with mixed page sizes.
  function visiblePage(s){
   const pane=$('pdfPane'),items=s.strip.children
@@ -547,7 +610,7 @@ const pdfBooks=(()=>{
  }
  function zoomButtons(s){
   const level=s.meta.text?s.meta.font:s.meta.zoom
-  $('quickZoom').textContent=s.meta.text?(18+level*2)+' px':(100+level*50)+'%'
+  $('quickZoom').textContent=s.meta.text?Math.round(18+level*2)+' px':Math.round(100+level*50)+'%'
   $('quickOut').disabled=level===(s.meta.text?-1:0)
   $('quickIn').disabled=level===4
  }
@@ -580,6 +643,7 @@ const pdfBooks=(()=>{
      ${s.editor?'':button('Full editor',()=> pdfBooks.expandQuick(),'link')}
      ${button('Cancel',()=> pdfBooks.hideQuick(),'link')}</div>
     ${field('Word or expression','quickTerm',selected?.term||'','required')}
+    <div id="quickMeanings" aria-live="polite"></div>
     <label>Example in context<textarea id="quickExample" rows="2" placeholder="Use this as the answer">${esc(selected?.example||'')}</textarea></label>
     ${field('Definition','quickDefinition','','placeholder="Optional with an example"')}
     <div class="grid">${select('Language','quickLang',languages,dest?.lang||'en')}
@@ -589,7 +653,10 @@ const pdfBooks=(()=>{
    <div class="grid quickActions">${button('Save draft',()=> pdfBooks.saveQuick(true),'soft')}
      ${button('Save card',()=> pdfBooks.saveQuick(false),'primary')}</div>
    </div>`
-  const setLang=()=>{$('quickTerm').lang=$('quickExample').lang=val('quickLang')}
+  linked.rebuild()
+  const showMeanings=()=>{$('quickMeanings').innerHTML=existingMeanings(val('quickTerm'),val('quickLang'))}
+  $('quickTerm').oninput=showMeanings
+  const setLang=()=>{$('quickTerm').lang=$('quickExample').lang=val('quickLang');showMeanings()}
   $('quickLang').onchange=setLang
   setLang()
   const token=selected&&s.dialog.querySelector('.token.selected')

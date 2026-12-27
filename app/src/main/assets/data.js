@@ -23,11 +23,12 @@ const typeLabel=pos=>Object.hasOwn(types,typeKey(pos))?types[typeKey(pos)]:pos
 const exampleOnly=w=>!w.definition&&!w.meaning
 const gloss=w=>w.definition||w.meaning||lines(w.example)[0]||''
 function senseKey(w,lang){
+ const term=norm(w.term).replace(/\s+/g,' ')
  // A different sentence can teach a different use of the same term.
- if(exampleOnly(w))return JSON.stringify(['example',lang,norm(w.term),lines(w.example).map(norm)])
+ if(exampleOnly(w))return JSON.stringify(['example',lang,term,lines(w.example).map(norm)])
  // Old two-column cards are still equivalent in either direction.
- if(!w.definition)return JSON.stringify(lang==='en'?[norm(w.term),norm(w.meaning)]:[norm(w.meaning),norm(w.term)])
- return JSON.stringify([lang,norm(w.term),typeKey(w.pos),norm(w.definition)])
+ if(!w.definition)return JSON.stringify(lang==='en'?[term,norm(w.meaning)]:[norm(w.meaning),term])
+ return JSON.stringify([lang,term,typeKey(w.pos),norm(w.definition)])
 }
 const samples=[
  ['puppy','cachorro','The puppy is asleep.','noun','A young dog.'],
