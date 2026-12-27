@@ -4,7 +4,11 @@ VocPuppy is a personal Android project for learning English and Spanish through 
 
 Both themes use blue (#5AA9E6), sky blue (#7FC8F8), smoke white (#F9F9F9), yellow (#FFE45E) and pink (#FF6392). Darker shades keep text readable. Change the theme in **Settings → Dark mode**. Saved notebook colors are preserved.
 
-## Version 0.11.4
+## Version 0.12.0
+
+**Ask Puppy** on Home finds expressions and turns selected results into cards. The card editor and notebook selection tools can now request suggestions directly from the same provider. See [AI setup](#ai-setup).
+
+### Previous version 0.11.4
 
 The [0.11.3 audit](docs/audit-0.11.3/README.md) records the original issues. See [verification and comparison screenshots](docs/verification-0.11.4/README.md). In 0.11.4, Home starts the day's review in one tap. **Customize** opens study options. **Try 3 sample cards** gives new learners a short first session. The first personal card defaults to a new **My words** notebook, separate from Sample. The progress bar covers today's available queue, which can be smaller than the configured goal. **Mastered** is a manual choice.
 
@@ -52,23 +56,38 @@ PDF rendering runs offline with Mozilla PDF.js 6.5.438. The generated pdf-assets
 
 Open **Home → Grammar**. Search titles, structures and examples or narrow the list by topic. Each of the 54 lessons has a form, an explanation and 8–10 examples. Tap the speaker beside any of the 510 sentences to hear it. Use Previous and Next lesson within the filtered results. There are no exercises in this section.
 
+## AI setup
+
+Open **Settings → AI connection** or expand the connection panel inside an assistant, choose a service and enter your personal API key. Check any eligibility or billing notice and tap **Use provider**. This selects the provider without sending a test request. VocPuppy never switches services automatically.
+
+- **OpenRouter Free** is the default. Create a key at [OpenRouter](https://openrouter.ai/keys). The [free router](https://openrouter.ai/docs/guides/routing/routers/free-router) selects a free model for each request. Responses can vary and free capacity can run out. OpenRouter and its selected provider process the content you send.
+- **Gemini Free** uses Gemini 3.1 Flash-Lite. The endpoint accepts both free and paid projects. VocPuppy cannot check billing status. Only use an eligible project with billing disabled and confirm this in the app. Review [Google’s terms](https://ai.google.dev/gemini-api/terms) and [pricing](https://ai.google.dev/gemini-api/docs/pricing). Google restricts API use to adult developers for professional or business purposes and requires paid services for apps offered to users in the EEA, UK or Switzerland. For personal vocabulary study in Spain, choose OpenRouter.
+- **Custom HTTPS service** accepts a chat completions URL, model and optional bearer token. Use a trusted service that permits requests from a local origin. Its prices and privacy terms apply.
+
+Android can remember each named provider’s key separately using Android Keystore encryption. Select a saved provider and leave the key field blank to reuse its key. Choose **Disconnect** to remove that provider’s key. Gemini requires eligibility confirmation after a restart. Browser keys, custom connections and unsaved Android keys last until reload. Keys and chat history are excluded from vocabulary backups. Never share a key in a question.
+
+### Find and save expressions
+
+1. Choose **Home → Ask Puppy**, select the language you want to learn and ask a question in English or Spanish. Try “How can I politely cancel dinner plans with a friend?” Follow up with “Make those more casual.”
+2. Check expressions across replies, pick an existing notebook or name a new one, then choose **Prepare**. Each question sends the question and up to three recent exchanges. Card preparation sends only selected terms, their language, temporary IDs, meanings and examples. Changing the target language or closing the dialog clears the conversation.
+3. Expand suggestions to review them, then tap **Add to notebook**. The app skips matching senses and keeps different meanings separate. AI suggestions can be inaccurate.
+
 ## Add a card with an assistant
 
 Tap **Add**, enter a word or expression, check its language and open **Card assistant**. The first example becomes optional context. Edit or remove it before handing off the prompt.
 
 - **With an AI chat** choose **Copy prompt**, paste it into your preferred chat and copy its JSON reply. Return to VocPuppy and choose **Paste reply**. If the browser restricts clipboard access, open **View prompt** or paste the reply manually and select **Review reply**.
-- **With a configured service** open **Connect an AI service**. Enter the full HTTPS chat completions URL, model and optional bearer token. Use a trusted service that permits browser requests from your app, including the WebView's local origin. Select **Generate card**. The service receives the prompt containing the term, language and visible context. Use a scoped token and check the provider's costs and privacy terms. Connection settings stay in memory until you disconnect or reload. No API credentials are included in the app or backups.
+- **With a configured service** choose **Generate card**. The service receives the prompt containing the term, language and visible context.
 
 The service should accept a JSON POST with a model and a messages array. A response can contain the card object directly or return its JSON text in choices[0].message.content. **View prompt** shows the exact field format. The app expects the original term and a senses array with a definition and examples for each sense.
 
 Choose one meaning. Check the suggested fields, then select **Apply selected fields**. Existing fields start unchecked. Review the editable card and choose **Save card** or **Save and add another meaning**. Personal data such as the source, photo, notebook and mastery level stays under your control. Generated material can contain mistakes.
 
-### Complete several cards with an AI chat
+### Complete several cards
 
 1. In a notebook or **My vocabulary**, tap **Select**, check the cards you want and choose **AI assistant**.
-2. Use **View prompt** to check what you'll share. The prompt includes each selected card's ID, term, language, definition or translation and first example. Choose **Copy prompt** and paste it into your AI chat.
-3. Copy the full JSON response and choose **Paste reply**, or paste it into **AI reply** and choose **Review reply**. If you closed the app, select the same cards again. The reply must include each selected ID, term and language once. The order can change.
-4. Expand a card to check its suggestions. Only empty fields are selected by default. Choose individual replacements or **Also replace existing fields**, then **Import selected fields** to update the cards in place. Notebook assignments, sources, photos and study progress stay intact.
+2. Tap **Complete selected cards**. Each request includes up to five cards with IDs, terms, languages, definitions or translations and first examples. Retry in the same dialog to reuse validated groups after a partial failure. The manual copy and paste controls remain available.
+3. Expand a card to check its suggestions. Only empty fields are selected by default. Choose individual replacements or **Also replace existing fields**, then **Import selected fields**. Notebook assignments, sources, photos and study progress stay intact.
 
 ## Get help with What would you say?
 
@@ -144,6 +163,7 @@ node tests/pdf.cjs
 node tests/imports.cjs
 node tests/quality.cjs
 node tests/card-management.cjs
+node tests/upgrade.cjs dist/VocPuppy-0.11.4.html
 node tests/examples.cjs
 node tests/scroll.cjs
 node tests/upgrade.cjs dist/VocPuppy-0.11.3.html

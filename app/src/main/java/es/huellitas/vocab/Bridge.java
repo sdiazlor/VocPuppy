@@ -27,10 +27,16 @@ public class Bridge extends WebChromeClient {
                 result.confirm(host.clipboardText());
                 return true;
             }
+            if ("assistantKey".equals(cmd)) {
+                String reply = AssistantKeys.handle(host, value);
+                if (reply == null) result.cancel();
+                else result.confirm(reply);
+                return true;
+            }
             host.command(cmd,value);
         }
         catch (Exception e) {
-            if ("copy".equals(cmd)) {
+            if ("copy".equals(cmd) || "assistantKey".equals(cmd)) {
                 result.cancel();
                 return true;
             }

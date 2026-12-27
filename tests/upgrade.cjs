@@ -90,6 +90,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs')
  assert.equal(await ev("state.words.at(-1).definition"),'Leave the ground.')
  await click('Add');await p.fill('#term','take off');await click('Card assistant')
  await p.locator('#agentSetup summary').click()
+ await p.selectOption('#agentProvider','custom')
  await p.fill('#agentUrl','https://service.test/v1/chat/completions')
  await p.fill('#agentModel','example');await p.fill('#agentToken','private-credential')
  let sent

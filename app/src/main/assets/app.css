@@ -526,3 +526,13 @@ main:has(#saveWord){scroll-padding-top:80px}
  .listFilters .tabs button{padding-inline:7px}
  .listFilters .filterBox summary{font-size:13px}
 }
+
+/* Conversational vocabulary search */
+.chatTurn,#chatPreview{overflow-wrap:anywhere;white-space:pre-line}
+.chatItem{display:flex;align-items:flex-start;gap:12px;padding:12px 0;margin:0;border-top:1px solid var(--line);font-weight:400}
+.chatItem input{flex-shrink:0;margin-top:4px}
+.chatItem strong,.chatItem small,.chatItem em{display:block}
+.chatItem small{color:var(--link);font-weight:600}
+.chatItem em{color:var(--muted);margin-top:4px}
+#chatSelection{margin-top:12px}
+#agentSetup .row{flex-wrap:wrap}

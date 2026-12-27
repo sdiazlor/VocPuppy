@@ -175,6 +175,7 @@ function home(){
  ${button(label+icon('go',18),action,'primary')}${puppy()}</section>
  <div class="todayTools"><span>${!count&&n?'You’ve reviewed all '+cardCount(n)+' in today’s queue.':'Daily goal · '+cardCount(state.goal)}</span>
  ${count?button('Customize',()=> setupQuiz('today'),'link'):button('Change goal',()=> settings(),'link')}</div>
+ ${tile('bulb',3,'Ask Puppy','Find expressions and save them to a notebook',()=>assistant.discover())}
  <div class="capture-home">${tile('clipboard',1,'Add from text','Paste text or open a PDF, EPUB or TXT file',()=> {editWord();openReader()})}</div>
  ${tile('check',2,'My vocabulary',knowledgeCount(state.words),()=> listWords())}
  ${tile('cap',4,'Grammar',grammarLessons.length+' lessons · '+grammarCount+' examples',()=> grammarHome())}
@@ -831,6 +832,7 @@ function settings(){
  <label class="choiceRow"><input type="checkbox" id="autoUpdates" ${state.autoUpdates===false?'':'checked'}>Automatically check for updates</label>
  <p class="sub">Checks GitHub on launch and when returning after a minute. Only request metadata is sent. Turn off for manual checks.</p>
  ${button('Save settings',()=> saveSettings(),'primary full','id="saveSettings"')}</div>
+ ${tile('bulb',3,'AI connection','OpenRouter Free, Gemini or a custom service',()=>assistant.settingsDialog())}
  ${heading('App updates')}
  <section id="updateSettings" class="box"></section>
  ${heading('Data and backups')}
