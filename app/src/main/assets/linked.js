@@ -4,6 +4,7 @@
 const linked=(()=>{
  const key=(term,lang)=>lang+'|'+norm(term).replace(/\s+/g,' ')
  const of=w=>key(w.term,sourceLang(w))
+ const lookup=(term,lang)=>groups.get(key(term,lang))?.cards||[]
  const order=Object.keys(levels)
  let groups=new Map(),index=new Map()
  function rebuild(){
@@ -98,7 +99,7 @@ const linked=(()=>{
   render()
  }
  function visit(id){const w=word(id);listWords(w.deck,'repeated',w.term,'term')}
- return {key,of,rebuild,shared,note,reconcile,persist,suggestLevel,check,visit}
+ return {key,of,lookup,rebuild,shared,note,reconcile,persist,suggestLevel,check,visit}
 })()
 
 // A modal keeps the notebook list stable while local files are read in sequence.

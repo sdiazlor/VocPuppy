@@ -134,6 +134,7 @@ function chooseAction(title,message,actions){
  })
 }
 function goBack(){
+ if(root.inert)return
  const decision=document.querySelector('dialog.decision[open]')
  if(decision)return decision.close()
  if($('fileRead')?.open)return $('fileRead').querySelector('button').click()
@@ -150,12 +151,23 @@ function goBack(){
 }
 function deckTiles(){
  if(!state.decks.length)return button('Create my first notebook',()=> editDeck(),'outline full')
- const counts=new Map()
- for(const w of state.words)counts.set(w.deck,(counts.get(w.deck)||0)+1)
- return orderedDecks().map(d=>{const n=counts.get(d.id)||0;return tile(d.symbol,coverColor(d),(d.pinned?'★ ':'')+d.name,`${cardCount(n)} · ${directions[d.lang]}`,()=> listWords(d.id))}).join('')
+ const counts=new Map(state.decks.map(d=>[d.id,new Set()]))
+ for(const w of state.words)counts.get(w.deck)?.add(linked.of(w))
+ return orderedDecks().map(d=>tile(d.symbol,coverColor(d),(d.pinned?'★ ':'')+d.name,termCount(counts.get(d.id).size)+' · '+directions[d.lang],()=>listWords(d.id))).join('')
 }
-function knowledgeCount(words){
- return words.filter(w=>w.known).length+' of '+words.length+' known'
+const termCount=n=>n+(n===1?' term':' terms')
+function termGroups(words){
+ const groups=new Map()
+ for(const w of words){
+  const key=linked.of(w)
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(w)
+ }
+ return [...groups.values()]
+}
+function knowledgeCount(words,bar=false){
+ const groups=termGroups(words),known=groups.filter(group=>group.every(w=>w.known)).length
+ return known+' of '+termCount(groups.length)+' known'+(bar?track(known,groups.length):'')
 }
 function reviewToday(){
  const cards=daily()
@@ -188,7 +200,7 @@ function home(){
 }
 function books(){
  activeDeck=''
- show(header('Notebooks',()=> home(),circle('plus',()=> editDeck(),'Create notebook'))+tile('check',2,'My vocabulary',knowledgeCount(state.words),()=> listWords())+'<div class="grid notebookTools">'+button(icon('plus',18)+' Import CSV files',()=> imports.picker(),'soft')+button(icon('stack',18)+' Repeated terms',()=> linked.check(),'outline')+'</div>'+heading('My notebooks',inboxButton())+deckTiles()+button('Import CSV or restore a backup',()=> settings(),'link full'),'book')
+ show(header('Notebooks',()=> home(),circle('plus',()=> editDeck(),'Create notebook'))+tile('check',2,'My vocabulary',knowledgeCount(state.words),()=> listWords())+(state.decks.length?button(icon('stack',18)+' Manage notebooks',manageNotebooks,'soft full','id="manageDecks"'):'')+'<div class="grid notebookTools">'+button(icon('plus',18)+' Import CSV files',()=> imports.picker(),'soft')+button(icon('stack',18)+' Repeated terms',()=> linked.check(),'outline')+'</div>'+heading('My notebooks',inboxButton())+deckTiles()+button('Import CSV or restore a backup',()=> settings(),'link full'),'book')
 }
 function editDeck(id){
  const d=deck(id)||{name:'',lang:'en',to:'es',symbol:'book'}
@@ -261,7 +273,7 @@ function listWords(id='',f='all',query='',scope='all',values={}){
  const back=id?books:home
  show(header(deck(id)?.name||'My vocabulary',id?()=> books():()=> home(),id?circle('edit',()=> editDeck(id),'Edit notebook'):'')+
  resourceLink(deck(id))+
- `<section class="knowledge"><div id="progress" aria-live="polite"></div><p>Choose Mastered to mark a card as known.</p></section>
+ `<section class="knowledge"><div id="progress" aria-live="polite"></div><p>A term is known when all its meanings are mastered.</p></section>
  <div class="row"><input type="search" id="query" placeholder="Search words, tags…" aria-label="Search" value="${esc(query)}" data-input="refresh">
  <select style="width:112px" aria-label="Search field" id="scope" data-change="refresh">${options({all:'All',term:'Word',definition:'Definition',pos:'Type',meaning:'Translation',tags:'Tag',example:'Example',origin:'Source',situation:'Situation',pattern:'Pattern'},scope)}</select></div>
  <div class="listFilters"><div class="tabs">${['all','known','learning'].map(k=>button(filters[k],()=> changeFilter(k),k===f?'active':'',`data-filter="${k}" aria-pressed="${k===f}"`)).join('')}</div>
@@ -285,7 +297,7 @@ function changeFilter(value){
 }
 function updateProgress(){
  const all=byDeck(activeDeck)
- $('progress').innerHTML='<b>'+knowledgeCount(all)+'</b>'+track(all.filter(w=>w.known).length,all.length)
+ $('progress').innerHTML=knowledgeCount(all,true)
 }
 async function setKnown(id,el){
  const w=word(id),before=levelOf(w)
@@ -306,32 +318,58 @@ async function setKnown(id,el){
  }
 }
 function matches(){
- const q=norm(val('query')),k=val('scope'),v=facets()
- return filtered(batch&&$('batchSource')?val('batchSource'):activeDeck,currentFilter).filter(w=>
+ const q=norm(val('query')).replace(/\s+/g,' '),k=val('scope'),v=facets()
+ const source=batch&&$('batchSource')?val('batchSource'):activeDeck
+ const incomplete=currentFilter==='known'?new Set(byDeck(source).filter(w=>!w.known).map(linked.of)):null
+ return filtered(source,currentFilter).filter(w=>
+  (!incomplete||!incomplete.has(linked.of(w)))&&
   (!v.filterPos||typeKey(w.pos)===v.filterPos)&&(!v.filterTopic||w.topic===v.filterTopic)&&
   (!v.filterReg||w.register===v.filterReg)&&(!v.filterLevel||levelOf(w)===v.filterLevel)&&
-  (!q||(k==='all'?columns:[k]).some(c=>norm(c==='pos'?typeLabel(w.pos):w[c]||'').includes(q))))
+  (!q||(k==='all'?columns:[k]).some(c=>norm(c==='pos'?typeLabel(w.pos):w[c]||'').replace(/\s+/g,' ').includes(q))))
 }
-function wordRow(w){
+function groupedRow(cards){
+ const first=cards[0],lang=sourceLang(first)
+ const add=()=>editWord('',day(),{term:first.term,lang,deck:activeDeck||first.deck})
+ if(cards.length===1)return wordRow(first,0,add)
+ const meanings=new Map()
+ const numbers=cards.map(w=>{
+  const key=senseKey(w,lang)
+  if(!meanings.has(key))meanings.set(key,meanings.size+1)
+  return meanings.get(key)
+ })
+ const total=meanings.size
+ return `<article class="tile word termGroup">
+  <div class="row"><strong class="grow" lang="${lang}">${esc(first.term)}</strong>
+  ${button(icon('sound',20),()=>speakWord(first.id),'muted','aria-label="Pronounce"')}</div>
+  <div class="sub">${languages[lang]} · ${total} ${total===1?'meaning':'meanings'}</div>
+  ${cards.map((w,i)=>wordRow(w,numbers[i])).join('')}
+  ${batch?'':button('+ Add another meaning',add,'link addSense')}
+ </article>`
+}
+function wordRow(w,number=0,add=null){
  const multi=batch&&$('batch'),id=w.id
  const check=multi?`<label class="knownCheck"><input id="pick${id}" type="checkbox" aria-label="Select ${esc(w.term)}" ${batch.has(id)?'checked':''} data-change="pickCard" data-id="${id}"></label>`:
   ''
  const tags=[w.pos?typeLabel(w.pos):'',w.topic,registers[w.register]&&w.register?registers[w.register]:''].filter(Boolean)
- const label='<span lang="'+sourceLang(w)+'">'+esc(w.term)+'</span><span class="rowMeta">'+(multi||!activeDeck?'<small class="bookName">'+esc(deck(w.deck)?.name)+'</small>':'')+(tags.length?'<span class="kind">'+esc(tags.join(' · '))+'</span>':'')+'</span><small lang="'+glossLang(w)+'">'+esc(gloss(w))+'</small>'
+ const title=number?'<span class="senseTitle">'+number+'. '+esc(gloss(w))+'</span>':'<span lang="'+sourceLang(w)+'">'+esc(w.term)+'</span>'
+ const detail=number?[w.definition&&w.meaning,w.example!==gloss(w)&&w.example].filter(Boolean).map(t=>'<small class="senseExample">'+esc(t)+'</small>').join(''):'<small lang="'+glossLang(w)+'">'+esc(gloss(w))+'</small>'
+ const label=title+'<span class="rowMeta">'+(multi||!activeDeck?'<small class="bookName">'+esc(deck(w.deck)?.name)+'</small>':'')+(tags.length?'<span class="kind">'+esc(tags.join(' · '))+'</span>':'')+'</span>'+detail
  const level=multi?'':`<select class="rowLevel" aria-label="Level of ${esc(w.term)}${linked.shared(w)?' across notebooks':''}" data-change="setKnown" data-id="${id}">${options(levels,levelOf(w))}</select>`
- const buttons=multi?'':button(icon('sound',20),()=> speakWord(id),'muted','aria-label="Pronounce"')+button(icon('star',21,!!w.star),el=> favorite(id,el),w.star?'active':'muted',`aria-label="Favorite" aria-pressed="${!!w.star}"`)
- return `<div class="tile word" data-word="${id}">${check}${w.photo?`<img alt="" src="${w.photo}">`:''}<div class="grow">${button(label,multi?()=> pickCard(id):()=> editWord(id),'grow')}${linked.note(w)}${level}</div>${buttons}</div>`
+ const buttons=multi?'':(number?'':button(icon('sound',20),()=> speakWord(id),'muted','aria-label="Pronounce"'))+button(icon('star',21,!!w.star),el=> favorite(id,el),w.star?'active':'muted',`aria-label="Favorite" aria-pressed="${!!w.star}"`)
+ const tools=add&&!multi?'<div class="wordTools"><div>'+buttons+'</div>'+button('+ Meaning',add,'link','aria-label="Add another meaning for '+esc(w.term)+'"')+'</div>':buttons
+ return `<div class="${number?'senseRow':'tile word'}" data-word="${id}">${check}${w.photo?`<img alt="" src="${w.photo}">`:''}<div class="grow">${button(label,multi?()=> pickCard(id):()=> editWord(id),'grow')}${linked.note(w)}${level}</div>${tools}</div>`
 }
 let visibleRows=50
 function refresh(n=50){
- const focus=document.activeElement,owner=focus?.closest('.word')
+ const focus=document.activeElement,owner=focus?.closest('[data-word]')
  const selector=focus?.matches('select')?'select':focus?.matches('input')?'input':focus?.matches('[aria-label="Favorite"]')?'[aria-label="Favorite"]':null
  const active=Object.values(facets()).filter(Boolean).length+Number(currentFilter!=='all')
  $('filterTitle').textContent='Filters'+(active?' ('+active+')':'')+(currentFilter==='all'?'':' · '+filters[currentFilter])
  visibleRows=n;updateProgress()
  const a=matches();if(batch)batchCount(a)
- $('count').textContent=a.length===1?'1 card':a.length+' cards'
- $('results').innerHTML=a.length?a.slice(0,n).map(wordRow).join('')+(a.length>n?button('Show more',()=> refresh(n+50),'soft full'):''):empty(val('query')?'No matches found.':currentFilter==='known'?'Choose Mastered under All to see a card here.':currentFilter==='learning'&&byDeck(activeDeck).length?'You know all the cards!':'No cards here yet. Tap + to add one.')
+ const groups=termGroups(a)
+ $('count').textContent=termCount(groups.length)+(a.length>groups.length?' · '+cardCount(a.length):'')
+ $('results').innerHTML=a.length?groups.slice(0,n).map(groupedRow).join('')+(groups.length>n?button('Show more',()=> refresh(n+50),'soft full'):''):empty(val('query')?'No matches found.':currentFilter==='known'?'Choose Mastered under All to see a card here.':currentFilter==='learning'&&byDeck(activeDeck).length?'You know all the cards!':'No cards here yet. Tap + to add one.')
  if(owner&&selector)($('results').querySelector(`[data-word="${owner.dataset.word}"] ${selector}`)||$('query')).focus({preventScroll:true})
 }
 async function favorite(id,el){
@@ -434,16 +472,29 @@ function termChanged(){
  $('extraExamples').replaceChildren();$('translations').replaceChildren()
  suggest()
 }
+function senseInfo(w,showGloss=true){
+ const info=[deck(w.deck)?.name,w.pos&&typeLabel(w.pos),w.definition&&w.meaning].filter(Boolean)
+ return (showGloss?'<b>'+esc(gloss(w))+'</b>':'')+'<small>'+esc(info.join(' · '))+'</small>'+
+  (w.example&&w.example!==gloss(w)?'<em>'+esc(w.example)+'</em>':'')
+}
+function existingMeanings(term,lang){
+ if(!term)return ''
+ const cards=linked.lookup(term,lang)
+ if(!cards.length)return ''
+ return '<details open class="existingSenses"><summary>Already saved · '+esc(term)+'</summary>'+
+  cards.map(w=>'<div class="savedSense">'+senseInfo(w)+'</div>').join('')+'</details>'
+}
 function suggest(){
  linked.suggestLevel()
- const lang=val('direction'),q=norm(val('term'))
- const found=q?state.words.filter(w=>w.id!==$('term').dataset.editId&&norm(inLanguage(w,lang))===q):[]
+ const lang=val('direction'),q=linked.key(val('term'),lang)
+ const found=val('term')?state.words.filter(w=>w.id!==$('term').dataset.editId&&linked.key(inLanguage(w,lang),lang)===q):[]
  const panel=$('suggestion')
  panel.replaceChildren()
  if(!found.length)return
  const details=document.createElement('details')
- details.open=found.length===1&&!$('term').dataset.editId
- details.innerHTML='<summary>'+found.length+(found.length===1?' saved meaning':' saved meanings')+'</summary>'
+ details.open=!$('term').dataset.editId
+ const count=new Set(found.map(w=>senseKey(w,sourceLang(w)))).size
+ details.innerHTML='<summary>'+count+(count===1?' saved meaning':' saved meanings')+'</summary>'
  for(const w of found){
   const same=sourceLang(w)===lang
   const label=same?gloss(w):w.term
@@ -462,9 +513,19 @@ function suggest(){
    }
    renderExampleAudio();panel.replaceChildren()
   }
-  details.appendChild(item)
+  const entry=document.createElement('div')
+  entry.className='savedSense'
+  entry.innerHTML=senseInfo(w,false)
+  entry.prepend(item)
+  details.append(entry)
  }
  panel.appendChild(details)
+ if(!$('term').dataset.editId&&found.some(w=>sourceLang(w)===lang)){
+  panel.insertAdjacentHTML('beforeend',button('+ Add a new meaning',()=>{
+   details.open=false
+   $('definition').focus()
+  },'link'))
+ }
 }
 function setType(value){
  const select=$('pos')
@@ -552,8 +613,6 @@ async function storeWord(id,more=false){
   if(remaining){
    Object.assign($('definitions'),remaining)
    filterDictionary()
-   const saved=$('suggestion').querySelector('details')
-   if(saved)saved.open=false
   }
   $('term').scrollIntoView({block:'center'})
   cardTools.remember()
@@ -789,7 +848,7 @@ async function finish(){
 function moreActivity(date,start){
  const words=state.words.filter(w=>w.date===date)
  const more=$('moreActivity')
- more.insertAdjacentHTML('beforebegin',words.slice(start,start+50).map(wordRow).join(''))
+ more.insertAdjacentHTML('beforebegin',words.slice(start,start+50).map(w=>wordRow(w)).join(''))
  more.hidden=start+50>=words.length
  more.dataset.start=start+50
 }
@@ -806,7 +865,7 @@ function activity(date=day()){
  heading(d.toLocaleDateString('en-GB',{day:'numeric',month:'long'}),button('Today',()=> activity(),'link'))+
  '<p class="sub">'+cardCount(new Set(b.map(e=>e.id)).size)+' studied · '+b.filter(e=>e.ok).length+' of '+b.length+' correct</p>'+
  sessions.map(s=>'<div class="box">'+modes[s.mode]+' · '+(s.mode===3?s.n+' viewed':s.score+' of '+s.n+' correct')+'</div>').join('')+
- heading('Added that day',button(icon('plus',18)+' Add',()=> editWord('',date),'link'))+(words.slice(0,50).map(wordRow).join('')||empty('No cards were added.'))+
+ heading('Added that day',button(icon('plus',18)+' Add',()=> editWord('',date),'link'))+(words.slice(0,50).map(w=>wordRow(w)).join('')||empty('No cards were added.'))+
  (words.length>50?button('Show more',el=> moreActivity(date,+el.dataset.start),'soft full','id="moreActivity" data-start="50"'):''),'calendar')
 }
 function applyDeviceSettings(request=false){

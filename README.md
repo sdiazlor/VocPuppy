@@ -4,7 +4,14 @@ VocPuppy is a personal Android project for learning English and Spanish through 
 
 Both themes use blue (#5AA9E6), sky blue (#7FC8F8), smoke white (#F9F9F9), yellow (#FFE45E) and pink (#FF6392). Darker shades keep text readable. Change the theme in **Settings → Dark mode**. Saved notebook colors are preserved.
 
-## Version 0.13.0
+## Version 0.14.0
+
+- **Notebooks → Manage notebooks** lets you select several notebooks, pin or unpin them, set or clear daily limits, merge them, or delete them. Selections survive searches. Check the hidden count before applying an action. For a merge, choose which notebook to keep. It retains its settings and linked book, and receives all cards and drafts from the other selected notebooks. Merging and deleting require confirmation. Deleting notebooks keeps their drafts in Inbox and leaves book files and study history intact.
+- **My vocabulary** and each notebook show one entry per term and source language. Meanings retain their examples, card IDs and review history. Choose **+ Meaning** or **+ Add another meaning** to start a new card for the same term. A term counts as known when all its cards in that view are mastered. Study and card selection still work per card.
+- While adding vocabulary, look for saved meanings, examples and notebook names. Choose **Fill in** to reuse a meaning or **Add a new meaning** to enter a different one. Book capture and Ask Puppy also show existing meanings locally.
+- Pinch in an open book to resize the page or text. The reader controls and card form stay the same size. On a desktop you can also use Ctrl or Command with the mouse wheel over the book.
+
+### Version 0.13.0
 
 **Settings → AI providers** is the only place to manage connections. Ask Puppy, the card editor and bulk completion share one provider. GPT and Claude join OpenRouter Free and Gemini.
 
@@ -169,6 +176,8 @@ node tests/pdf.cjs
 node tests/imports.cjs
 node tests/quality.cjs
 node tests/card-management.cjs
+node tests/notebooks.cjs
+node tests/upgrade.cjs dist/VocPuppy-0.13.0.html
 node tests/ai.cjs
 node tests/upgrade.cjs dist/VocPuppy-0.12.0.html
 node tests/upgrade.cjs dist/VocPuppy-0.11.4.html

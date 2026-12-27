@@ -272,6 +272,7 @@ function reviewBatch(panel){
  }
 }
 function discover(){
+ linked.rebuild()
  const preferred=personalDeck()
  const dialog=sheet('Ask Puppy','Ask Puppy',`
   <p class="sub">Ask in English or Spanish. Your question and up to three recent exchanges go to the selected provider. Close to clear the chat.</p>
@@ -341,7 +342,7 @@ function discover(){
   block.className='chatTurn'
   block.innerHTML=`<div class="agentTerm">${esc(query)}</div><p>${esc(reply.answer)}</p>`+items.map(w=>
    `<label class="chatItem"><input type="checkbox"><span><strong>${esc(w.term)}</strong>
-   <small>${esc([w.register,w.meaning].filter(Boolean).join(' · '))}</small>${esc(w.definition)}<em>${esc(w.example)}</em></span></label>`).join('')
+   <small>${esc([w.register,w.meaning].filter(Boolean).join(' · '))}</small>${esc(w.definition)}<em>${esc(w.example)}</em></span></label>`+existingMeanings(w.term,lang)).join('')
   $('chatTurns').append(block)
   turns.push({query,answer:reply.answer,items,boxes:block.querySelectorAll('input')})
   question.value='';question.placeholder='Ask a follow-up, e.g. “More informal, please”'

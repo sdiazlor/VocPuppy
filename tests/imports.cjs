@@ -14,7 +14,7 @@ const file=(name,text,mimeType='text/csv')=>({name,buffer:Buffer.from(text),mime
   const click=name=>p.getByRole('button',{name,exact:true}).first().click(),ev=expr=>p.evaluate(expr)
   const shot=async n=>{if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/'+n+'.png'})}
   const repo='https://github.com/sdiazlor/VocPuppy'
-  let latest='0.12.0',checks=0
+  let latest='0.15.0',checks=0
   await p.route('https://api.github.com/**',r=>{
    checks++
    if(!latest)return r.abort()
@@ -87,13 +87,13 @@ const file=(name,text,mimeType='text/csv')=>({name,buffer:Buffer.from(text),mime
   await p.waitForFunction(()=>$('pdfNumber').value==='2')
   await p.addInitScript(()=>{window.calls=[];window.prompt=(cmd,arg)=>{calls.push(cmd);return ''}})
   await p.goto(url+'?android');await p.waitForSelector('.hero')
-  await ev("updates.receive('available','0.12.0')")
+  await ev("updates.receive('available','0.15.0')")
   await shot('native')
   await click('Update')
   assert.equal(await ev('calls.at(-1)'),'update')
-  await ev("updates.receive('downloading','0.12.0')")
+  await ev("updates.receive('downloading','0.15.0')")
   assert.equal(await p.isDisabled('#updateNotice button'),true)
-  await ev("updates.receive('failed','0.12.0')");await click('Retry')
+  await ev("updates.receive('failed','0.15.0')");await click('Retry')
   await ev("updates.receive('current','')")
   assert.equal(await p.isVisible('#updateNotice'),false)
   assert.deepEqual(errors,[])

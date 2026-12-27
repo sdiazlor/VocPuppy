@@ -246,7 +246,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  assert.equal(requests.filter(url=>url.includes('/run?')).length,1)
  assert.equal(await p.inputValue('#definition'),'An act of running.')
  await click('Save card');await p.waitForSelector('#query')
- await p.fill('#query','run');assert.equal(await p.locator('.word').count(),2)
+ await p.fill('#query','run');assert.equal(await p.locator('.word').count(),1);assert.equal(await p.locator('.senseRow').count(),2)
  await p.reload();await p.waitForSelector('.hero')
  assert.equal(await ev('state.words.length'),5)
  for(const words of ['state.words','restore(JSON.stringify(state)).words','parseCsv(csv(state.words))']){
