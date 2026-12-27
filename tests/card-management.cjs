@@ -22,6 +22,7 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve(process
   const reading=await ev('activeDeck')
   await ev("state.lastDeck=state.decks[0].id;save()")
   await reload()
+  await click('Notebooks')
   await p.locator('main .tile').filter({hasText:'Reading'}).click()
   await click('Open My book.txt');await p.waitForSelector('#pdfText')
   await click('Add card')
@@ -97,7 +98,7 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve(process
 
   await ev("listWords(word('a').deck)")
   await p.locator('.word button.grow').first().click()
-  assert.ok(await ev("$('saveWord').getBoundingClientRect().bottom<$('term').getBoundingClientRect().top"))
+  assert.ok(await ev("$('saveWord').getBoundingClientRect().top>=root.getBoundingClientRect().bottom && $('saveWord').getBoundingClientRect().bottom<=innerHeight"))
   await shot('top')
   await click('Delete card');await shot('single')
   assert.ok(await ev("$('allCopies').offsetWidth<=24 && $('allCopies').nextElementSibling.offsetWidth>185"))
@@ -123,6 +124,6 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve(process
   await p.waitForSelector('#cardDialog',{state:'detached'});await reload()
   assert.deepEqual(await ev('state.words.map(w=>w.id)'),['c'])
   assert.deepEqual(errors,[])
-  console.log('Top actions, readable radios, hidden selections, rollback and both deletion scopes passed')
+  console.log('Fixed save action, readable radios, hidden selections, rollback and both deletion scopes passed')
  }finally{await b.close()}
 })()

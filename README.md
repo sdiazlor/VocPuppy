@@ -4,16 +4,26 @@ VocPuppy is a personal Android project for learning English and Spanish through 
 
 Both themes use blue (#5AA9E6), sky blue (#7FC8F8), smoke white (#F9F9F9), yellow (#FFE45E) and pink (#FF6392). Darker shades keep text readable. Change the theme in **Settings → Dark mode**. Saved notebook colors are preserved.
 
-## Version 0.14.0
+## Version 0.15.0
+
+- **Home** keeps the one-tap review and offers a shortcut to resume your most recently opened book. Without a reading position, it shows a pinned or recent notebook, or a first-word shortcut for a new learner. The full collection is under **Notebooks**.
+- **My vocabulary** shows the answer below each term. Open **Details → + Add another meaning** for another sense. Terms linked across notebooks have one level control with the affected notebooks listed, even when a search hides some meanings.
+- **Add card** keeps the term and example together. Press Enter in the term field to move to the example. **Save draft** and **Save card** stay at the bottom of the editor.
+- **Study options** shows the selected mode’s instructions and keeps the available count beside **Start**. If the selected mode needs information your cards lack, **Use flashcards** switches back to term and answer practice when available.
+- **Activity** starts with the calendar. Accuracy appears after the first graded review. **Grammar** lists lessons by topic, and flashcard speakers sit beside the text they play.
+
+See the [original UI audit](docs/ui-audit-0.14.0/README.md) and [verification screenshots](docs/verification-0.15.0/README.md).
+
+### Version 0.14.0
 
 - **Notebooks → Manage notebooks** lets you select several notebooks, pin or unpin them, set or clear daily limits, merge them, or delete them. Selections survive searches. Check the hidden count before applying an action. For a merge, choose which notebook to keep. It retains its settings and linked book, and receives all cards and drafts from the other selected notebooks. Merging and deleting require confirmation. Deleting notebooks keeps their drafts in Inbox and leaves book files and study history intact.
-- **My vocabulary** and each notebook show one entry per term and source language. Meanings retain their examples, card IDs and review history. Choose **+ Meaning** or **+ Add another meaning** to start a new card for the same term. A term counts as known when all its cards in that view are mastered. Study and card selection still work per card.
+- **My vocabulary** and each notebook show one entry per term and source language. Meanings retain their examples, card IDs and review history. Open **Details → + Add another meaning** to start a new card for the same term. A term counts as known when all its cards in that view are mastered. Study and card selection still work per card.
 - While adding vocabulary, look for saved meanings, examples and notebook names. Choose **Fill in** to reuse a meaning or **Add a new meaning** to enter a different one. Book capture and Ask Puppy also show existing meanings locally.
 - Pinch in an open book to resize the page or text. The reader controls and card form stay the same size. On a desktop you can also use Ctrl or Command with the mouse wheel over the book.
 
 ### Version 0.13.0
 
-**Settings → AI providers** is the only place to manage connections. Ask Puppy, the card editor and bulk completion share one provider. GPT and Claude join OpenRouter Free and Gemini.
+Manage connections in **Settings → AI providers**. Ask Puppy, the card editor and bulk completion share one provider. GPT and Claude join OpenRouter Free and Gemini.
 
 ### Version 0.12.0
 
@@ -21,7 +31,7 @@ Both themes use blue (#5AA9E6), sky blue (#7FC8F8), smoke white (#F9F9F9), yello
 
 ### Previous version 0.11.4
 
-The [0.11.3 audit](docs/audit-0.11.3/README.md) records the original issues. See [verification and comparison screenshots](docs/verification-0.11.4/README.md). In 0.11.4, Home starts the day's review in one tap. **Customize** opens study options. **Try 3 sample cards** gives new learners a short first session. The first personal card defaults to a new **My words** notebook, separate from Sample. The progress bar covers today's available queue, which can be smaller than the configured goal. **Mastered** is a manual choice.
+The [0.11.3 audit](docs/audit-0.11.3/README.md) records the original issues. See [verification and comparison screenshots](docs/verification-0.11.4/README.md). In 0.11.4, Home starts the day's review in one tap. In 0.15.0 the **Customize** link is labeled **Study options**. **Try 3 sample cards** gives new learners a short first session. The first personal card defaults to a new **My words** notebook, separate from Sample. The progress bar covers today's available queue, which can be smaller than the configured goal. **Mastered** is a manual choice.
 
 When leaving a changed card, choose **Keep editing**, **Save draft** or **Save changes**, or **Discard**. Drafts are in **Inbox**. If another window saved a newer library, VocPuppy blocks the older window's save. Copy any unsaved text before choosing **Reload**, then reapply your edit. Use one window when switching versions, since older releases lack this protection.
 
@@ -69,7 +79,7 @@ Open **Home → Grammar**. Search titles, structures and examples or narrow the 
 
 ## AI setup
 
-Open **Settings → AI providers**, choose a service and enter your personal API key. Check any eligibility or billing notice and tap **Save and use provider**. This selects the provider without sending a test request. VocPuppy never switches services automatically.
+Choose **Set up Ask Puppy** on Home or open **Settings → AI providers**. Choose a service and enter your personal API key. Check any eligibility or billing notice and tap **Save and use provider**. This selects the provider without sending a test request. VocPuppy never switches services automatically.
 
 - **OpenRouter Free** is the default. Create a key at [OpenRouter](https://openrouter.ai/keys). The [free router](https://openrouter.ai/docs/guides/routing/routers/free-router) selects a free model for each request. Responses can vary and free capacity can run out. OpenRouter and its selected provider process the content you send.
 - **GPT** uses [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) with an [OpenAI API key](https://platform.openai.com/api-keys). API charges are separate from ChatGPT subscriptions.
@@ -168,6 +178,7 @@ Run `python3 tools/preview.py` and `python3 tools/serve.py`, then open http://12
 With Node.js, Playwright, pdf-lib, axe-core, Chromium and Python 3 installed, run the following from the project directory. Set CHROME to a Chromium executable if needed. The upgrade test accepts a path to the prior distribution as an argument and uses an isolated browser profile.
 
 ```sh
+node tests/ui.cjs
 node tests/audit.cjs
 node tests/browser.cjs
 node tests/sentences.cjs
@@ -177,6 +188,7 @@ node tests/imports.cjs
 node tests/quality.cjs
 node tests/card-management.cjs
 node tests/notebooks.cjs
+node tests/upgrade.cjs dist/VocPuppy-0.14.0.html
 node tests/upgrade.cjs dist/VocPuppy-0.13.0.html
 node tests/ai.cjs
 node tests/upgrade.cjs dist/VocPuppy-0.12.0.html

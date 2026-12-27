@@ -82,7 +82,7 @@ function showLessons(){
   const l=grammarLessons[i],h=l.group!==last?heading(esc(l.group)):''
   last=l.group
   const match=q&&l.examples.find(s=>grammarFind(s).includes(q))
-  return h+button('<span class="grow">'+esc(l.title)+'<small>'+esc(match||l.form)+'</small></span><small aria-label="'+l.examples.length+' examples">'+l.examples.length+'</small>'+icon('right',17),()=> openLesson(n),'tile')
+  return h+button('<span class="grow">'+esc(l.title)+'<small>'+esc(match||l.form)+'</small></span>'+icon('right',17),()=>openLesson(n),'lessonRow')
  }).join('')||empty('No lessons match. Try a different topic or phrase.')
 }
 function openLesson(n){

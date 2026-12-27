@@ -272,6 +272,7 @@ function reviewBatch(panel){
  }
 }
 function discover(){
+ if(!aiService.ready())return settingsDialog(discover)
  linked.rebuild()
  const preferred=personalDeck()
  const dialog=sheet('Ask Puppy','Ask Puppy',`
@@ -382,9 +383,13 @@ async function saveDiscover(cards){
  close();listWords(target.id)
  toast(cardCount(added.length)+' added'+(cards.length>added.length?' · '+(cards.length-added.length)+' skipped':''))
 }
-function settingsDialog(){
+function settingsDialog(onConnected){
  const dialog=sheet('AI providers','',aiService.settingsMarkup())
- aiService.setup(dialog)
+ aiService.setup(dialog,onConnected&&(()=>{
+  dialog.close()
+  dialog.remove()
+  onConnected()
+ }))
  dialog.showModal()
 }
 function sheet(title,label,body=''){

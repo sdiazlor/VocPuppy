@@ -19,6 +19,10 @@ const aiService=(()=>{
   if(active===undefined)active=vault('current')||''
   return active
  }
+ function ready(){
+  const id=current()
+  return !!id&&(id!=='gemini'||session.has(id))
+ }
  function summary(){
   const id=current()
   if(!id)return 'Set up OpenRouter, GPT, Gemini or Claude'
@@ -45,27 +49,28 @@ const aiService=(()=>{
    ${button('Disconnect and forget key',null,'link full','id="agentDisconnect"')}
   </div>`
  }
- function setup(dialog){
+ function setup(dialog,onConnected){
   const provider=$('agentProvider'),token=$('agentToken'),remember=$('agentRemember'),consent=$('agentConsent'),paid=$('agentPaid')
   dialog.onclose=()=>dialog.remove()
   function status(message){$('agentNotice').textContent=message}
   function refresh(){
    const id=provider.value,preset=presets[id]
    const saved=!!preset&&vault('has',id)==='yes'
-   const ready=preset?session.has(id)||saved:!!custom.url
+   const configured=preset?session.has(id)||saved:!!custom.url
    $('agentActive').textContent=current()?summary():'No provider selected'
-   $('aiSettingsTile').querySelector('small').textContent=summary()
+   if($('aiSettingsTile'))$('aiSettingsTile').querySelector('small').textContent=summary()
+   if($('askHome'))$('askHome').querySelector('.grow').textContent=ready()?'Ask Puppy':'Set up Ask Puppy'
    paid.parentElement.hidden=!preset?.paid
    paid.checked=false
    $('agentHelp').textContent=preset?preset.model+' · '+preset.help:'Use a trusted service. Its own fees and privacy terms apply. The token is optional.'
    $('agentCustom').hidden=!!preset
    token.value=''
-   token.placeholder=ready?'Keep current key':'Paste API key'
+   token.placeholder=configured?'Keep current key':'Paste API key'
    remember.parentElement.hidden=!native||!preset
    remember.checked=saved
    consent.parentElement.hidden=id!=='gemini'||session.has(id)
    consent.checked=false
-   $('agentDisconnect').hidden=!ready
+   $('agentDisconnect').hidden=!configured
   }
   refresh()
   provider.onchange=()=>{refresh();status('')}
@@ -109,7 +114,7 @@ const aiService=(()=>{
    refresh()
   }
   $('agentConnect').onclick=()=>{
-   try{connect();status('Saved. No request sent.')}
+   try{connect();if(onConnected)return onConnected();status('Saved. No request sent.')}
    catch(e){status(e.message)}
    $('agentNotice').scrollIntoView({block:'nearest'})
   }
@@ -122,9 +127,8 @@ const aiService=(()=>{
   const id=current()
   dialog.onclose=()=>{dialog.controller?.abort();dialog.remove()}
   function status(message){$('agentNotice').textContent=message}
-  const ready=id&&(id!=='gemini'||session.has(id))
-  if($('agentManual'))$('agentManual').open=!ready
-  if(!ready){
+  if($('agentManual'))$('agentManual').open=!ready()
+  if(!ready()){
    $('agentGenerate').disabled=true
    const hint=document.createElement('p')
    hint.className='sub'
@@ -198,5 +202,5 @@ const aiService=(()=>{
    if(native)prompt('assistantEndpoint','')
   }
  }
- return {controls,init,settingsMarkup,setup,summary}
+ return {controls,init,settingsMarkup,setup,summary,ready}
 })()

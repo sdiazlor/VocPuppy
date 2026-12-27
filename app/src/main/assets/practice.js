@@ -1,7 +1,7 @@
 'use strict'
 const SHADOW=4,SITUATION=5,PATTERN=6
 const practiceHints=[
- 'The answer is the definition, translation or example, in that order. Examples rotate on each review.',
+ 'Recall the meaning, then reveal the answer.',
  'Choose the meaning that fits the context.',
  'Listen and type the term, then check its meaning and examples.',
  'Examples change on each review. Pause to listen to a sentence.',
