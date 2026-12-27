@@ -64,9 +64,9 @@ function readDraft(raw,term) {
 function manualControls(){
  return `<p>Copy this prompt into your AI chat, then paste its JSON reply below.</p>
  <details id="agentPromptView"><summary>View prompt</summary><textarea readonly id="agentPrompt" rows="4" aria-label="Prompt"></textarea></details>
- <div class="grid">${button('Copy prompt','assistant.copy()','primary')}${button('Paste reply','assistant.paste()','outline')}</div>
+ <div class="grid">${button('Copy prompt',()=> assistant.copy(),'primary')}${button('Paste reply',()=> assistant.paste(),'outline')}</div>
  <label>AI reply<textarea id="agentReply" rows="4" placeholder="Paste the full JSON response"></textarea></label>
- ${button('Review reply','assistant.review()','soft full')}`
+ ${button('Review reply',()=> assistant.review(),'soft full')}`
 }
 let connection={url:'',model:'',token:''}
 function open(){
@@ -74,7 +74,7 @@ function open(){
  const dialog=document.createElement('dialog')
  dialog.id='cardAssistant'
  dialog.setAttribute('aria-labelledby','assistantTitle')
- dialog.innerHTML=`<div class="row"><h2 class="grow" id="assistantTitle">Card assistant</h2>${circle('close','assistant.close()','Close assistant')}</div>
+ dialog.innerHTML=`<div class="row"><h2 class="grow" id="assistantTitle">Card assistant</h2>${circle('close',()=> assistant.close(),'Close assistant')}</div>
  <div class="agentTerm">${esc(val('term'))}</div>
  <label>Context (optional)<textarea id="agentContext" rows="2" placeholder="Add a sentence to clarify the meaning.">${esc(lines(val('example'))[0]||'')}</textarea></label>
  <p>Only this term, its language and the context above go into the prompt.</p>
@@ -83,8 +83,8 @@ function open(){
  ${field('Model','agentModel',connection.model,'autocomplete="off" placeholder="Model name"')}
  ${field('Access token (optional)','agentToken','','type="password" autocomplete="off"')}
  <p>Use a trusted HTTPS service. Connection details stay in memory until you disconnect or reload the app.</p>
- ${button('Disconnect','assistant.disconnect()','link','id="agentDisconnect"'+(connection.url?'':' hidden'))}</details>
- ${button('Generate card','assistant.generate()','primary full','id="agentGenerate"'+(connection.url?'':' hidden'))}
+ ${button('Disconnect',()=> assistant.disconnect(),'link','id="agentDisconnect"'+(connection.url?'':' hidden'))}</details>
+ ${button('Generate card',()=> assistant.generate(),'primary full','id="agentGenerate"'+(connection.url?'':' hidden'))}
  <details id="agentManual"><summary>Use ChatGPT or another assistant</summary>
  ${manualControls()}</details>
  <p id="agentNotice" role="status"></p><div id="agentReview"></div>`
@@ -144,6 +144,7 @@ async function generate(){
  $('agentReview').replaceChildren()
  notice('Generating suggestions…')
  try{
+  if(native)prompt('assistantEndpoint',new URL(url).href)
   const response=await fetch(url,{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal,
    headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
    body:JSON.stringify({model,messages:[{role:'user',content:val('agentPrompt')}]})})
@@ -157,6 +158,7 @@ async function generate(){
  }catch{
   if(dialog.open)notice(controller.signal.aborted?'Request stopped.':'Cannot reach the AI service. Check the URL and browser access, or paste a reply.')
  }finally{
+  if(native)prompt('assistantEndpoint','')
   clearTimeout(timeout);submit.disabled=false
   if(dialog.open)$('agentContext').readOnly=false
  }
@@ -171,8 +173,8 @@ function review(){
  }
  notice('Check the suggestions before applying them. Existing values are unchecked.')
  $('agentSetup').open=$('agentManual').open=false
- panel.innerHTML=select('Choose a meaning','agentSense',Object.fromEntries(panel.senses.map((s,i)=>[i,(i+1)+'. '+gloss(s).slice(0,68)])),0,'onchange="assistant.preview()"')+
- '<div id="agentChoices"></div>'+button('Apply selected fields','assistant.apply()','primary full')
+ panel.innerHTML=select('Choose a meaning','agentSense',Object.fromEntries(panel.senses.map((s,i)=>[i,(i+1)+'. '+gloss(s).slice(0,68)])),0,'data-change="assistant"')+
+ '<div id="agentChoices"></div>'+button('Apply selected fields',()=> assistant.apply(),'primary full')
  preview()
  $('agentSense').focus()
 }
@@ -210,7 +212,7 @@ function openBatch(ids){
  const dialog=document.createElement('dialog')
  dialog.id='cardAssistant'
  dialog.setAttribute('aria-labelledby','assistantTitle')
- dialog.innerHTML=`<div class="row"><h2 class="grow" id="assistantTitle">AI assistant</h2>${circle('close','assistant.close()','Close assistant')}</div>
+ dialog.innerHTML=`<div class="row"><h2 class="grow" id="assistantTitle">AI assistant</h2>${circle('close',()=> assistant.close(),'Close assistant')}</div>
  <div class="agentTerm">${cardCount(picked.length)} selected</div>
  <p>The prompt includes each card’s ID, term, language, meaning and first example. Check it before sharing.</p>
  <details id="agentManual" open><summary>Copy prompt and import reply</summary>${manualControls()}</details>
@@ -254,7 +256,7 @@ function reviewBatch(panel){
   <summary>${esc(w.term)} · ${languages[sourceLang(w)]} · ${esc(deck(w.deck).name)}
   <small>${esc(gloss(drafts[i]))}</small></summary>
   ${choices(drafts[i],k=>w[k])}</details>`).join('')}</div>
- ${button('Import selected fields','','primary full','id="importSuggestions"')}`
+ ${button('Import selected fields',null,'primary full','id="importSuggestions"')}`
  $('replaceExisting').onchange=e=>{
   for(const box of panel.querySelectorAll('[data-replace]'))box.checked=e.target.checked
  }

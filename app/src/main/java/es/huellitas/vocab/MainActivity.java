@@ -26,6 +26,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     boolean ready;
     boolean pageReady;
     String incoming;
+    private volatile String assistantEndpoint = "";
 
     public void onCreate(Bundle bundle) {
         super.onCreate(bundle);
@@ -36,8 +37,42 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri uri=request.getUrl();
+                if (!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme())) return null;
+                String method=request.getMethod();
+                if ("https".equals(uri.getScheme())) {
+                    if ("freedictionaryapi.com".equals(uri.getAuthority()) &&
+                        uri.getEncodedPath().startsWith("/api/v1/entries/") && "GET".equals(method)) return null;
+                    if (uri.toString().equals(assistantEndpoint) &&
+                        ("POST".equals(method) || "OPTIONS".equals(method))) return null;
+                }
+                return new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",null,null);
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request) {
+                // App content stays on its original local storage origin.
+                return true;
+            }
+        });
         web.setWebChromeClient(new Bridge(this));
-        setContentView(web);
+        if (Build.VERSION.SDK_INT >= 33)
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> web.evaluateJavascript("goBack()",null));
+        android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
+        frame.addView(web);
+        if (Build.VERSION.SDK_INT >= 35) {
+            frame.setOnApplyWindowInsetsListener((view,insets) -> {
+                android.graphics.Insets safe = insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                    | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
+                view.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+                return android.view.WindowInsets.CONSUMED;
+            });
+        }
+        setContentView(frame);
         voice = new TextToSpeech(this,this);
         if (bundle == null) receiveText(getIntent());
         web.loadUrl("file:///android_asset/index.html?android");
@@ -108,6 +143,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     @Override public void onResume() {
         super.onResume();
         updates.resume();
+        if (pageReady) web.evaluateJavascript("syncWidget();reminderStatus()",null);
     }
     @Override public void onPause() {
         updates.pause();
@@ -118,18 +154,26 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
         updates.permissionResult(code);
+        if (code==7) {
+            Reminder.schedule(this);
+            message(Reminder.status(this));
+            web.evaluateJavascript("reminderStatus()",null);
+        }
     }
-    public void onBackPressed() { web.evaluateJavascript("goBack()",null); }
+    // API 26–32 fallback. API 33+ registers the platform back dispatcher in onCreate.
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    @Override public void onBackPressed() { web.evaluateJavascript("goBack()",null); }
     public void onDestroy() {
         if (voice != null) voice.shutdown();
         web.destroy();
         super.onDestroy();
     }
-    void message(String text) { Toast.makeText(this,text,0).show(); }
+    void message(String text) { Toast.makeText(this,text,Toast.LENGTH_SHORT).show(); }
     private void applyTheme(boolean dark) {
         android.view.Window window = getWindow();
         int background = dark ? 0xff0c1c2d : 0xfff9f9f9;
         web.setBackgroundColor(background);
+        window.getDecorView().setBackgroundColor(background);
         window.setStatusBarColor(background);
         window.setNavigationBarColor(dark ? 0xff152d44 : 0xfff9f9f9);
         android.view.View decor = window.getDecorView();
@@ -204,22 +248,30 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             i.putExtra("android.intent.extra.TITLE",title);
             startActivityForResult(i,2);
         }
+        if (cmd.equals("automatic")) updates.automatic="true".equals(value);
+        if (cmd.equals("assistantEndpoint")) assistantEndpoint=value;
         if (cmd.equals("widget")) {
-            getSharedPreferences("widget",0).edit().putString("list",value).apply();
+            SharedPreferences.Editor prefs = getSharedPreferences("widget",MODE_PRIVATE).edit().remove("list");
+            if (value.isEmpty()) {
+                prefs.remove(WordWidget.PREVIEWS);
+                getSystemService(NotificationManager.class).cancel(9);
+            } else prefs.putString(WordWidget.PREVIEWS,value);
+            prefs.apply();
             WordWidget.update(this);
         }
-        if (cmd.equals("alarm")) setAlarm(Long.parseLong(value));
-    }
-    void setAlarm(long when) {
-        AlarmManager alarms = (AlarmManager)getSystemService("alarm");
-        Intent i = new Intent(this,Reminder.class);
-
-        PendingIntent p = PendingIntent.getBroadcast(this,21,i,0x0c000000);
-        alarms.cancel(p);
-        if (when == 0) return;
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0)
-            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7);
-        alarms.setInexactRepeating(0,when,86400000L,p);
+        if (cmd.equals("alarm")) {
+            try {
+                org.json.JSONObject request = new org.json.JSONObject(value);
+                String time = request.getString("time");
+                if (!time.isEmpty() && !time.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) return;
+                getSharedPreferences("widget",MODE_PRIVATE).edit().putString("alarm",time).apply();
+                Reminder.schedule(this);
+                if (request.optBoolean("request") && !time.isEmpty() && Build.VERSION.SDK_INT>=33
+                    && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                       != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},7);
+            } catch (org.json.JSONException e) { message("Could not schedule reminder"); }
+        }
     }
     public void onActivityResult(int request,int result,Intent i) {
         super.onActivityResult(request,result,i);
@@ -231,10 +283,14 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         if (request==3 && result==-1 && i!=null) {
             Bitmap thumb=(Bitmap)i.getParcelableExtra("data");
             if (thumb!=null) {
-                ByteArrayOutputStream stream=new ByteArrayOutputStream();
-                thumb.compress(Bitmap.CompressFormat.JPEG,90,stream);
-                String jpeg=Base64.encodeToString(stream.toByteArray(),2);
-                web.evaluateJavascript("if(document.getElementById('photo'))setPhoto('data:image/jpeg;base64,"+jpeg+"')",null);
+                new Thread(() -> {
+                    ByteArrayOutputStream stream=new ByteArrayOutputStream();
+                    thumb.compress(Bitmap.CompressFormat.JPEG,90,stream);
+                    String jpeg=Base64.encodeToString(stream.toByteArray(),Base64.NO_WRAP);
+                    runOnUiThread(() -> {
+                        if (!isDestroyed()) web.evaluateJavascript("if(document.getElementById('photo'))setPhoto('data:image/jpeg;base64,"+jpeg+"')",null);
+                    });
+                },"Card photo").start();
             } else message("Choose a photo from your gallery");
         }
         if (request==1 && pending!=null) {

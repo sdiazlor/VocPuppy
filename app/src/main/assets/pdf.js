@@ -91,8 +91,8 @@ const pdfBooks=(()=>{
   }catch{}
  }
  function library(){
-  show(header('Book library','home()',button(icon('plus',18)+' Add books',"$('pdfFile').click()",'primary','id="pdfAdd"'))+
-   '<input id="pdfFile" hidden type="file" multiple accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain" onchange="pdfBooks.importFiles([...this.files]);this.value=\'\'">'+
+  show(header('Book library',()=> home(),button(icon('plus',18)+' Add books',()=> $('pdfFile').click(),'primary','id="pdfAdd"'))+
+   '<input id="pdfFile" hidden type="file" multiple accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain" data-change="shelf">'+
    '<div id="pdfShelf" aria-live="polite"></div>'+
    '<p class="pdfNote">Select one or more PDF, EPUB or TXT files. Books and reading positions stay on this device, separate from vocabulary backups.</p>','home')
   refreshShelf()
@@ -106,17 +106,18 @@ const pdfBooks=(()=>{
    if(!all.length){
     shelf.innerHTML=`<section class="pdfEmpty"><span class="stamp">${icon('document',32)}</span>
      <h2>Your reading shelf</h2><p>Add books to read offline. Pick up where you left off or turn a phrase into a card.</p>
-     ${button('Choose books',"$('pdfFile').click()",'primary')}</section>`
+     ${button('Choose books',()=> $('pdfFile').click(),'primary')}</section>`
     return
    }
    shelf.innerHTML=(all.length>3?'<input id="pdfFilter" type="search" aria-label="Find a book" placeholder="Find a book">':'')+
     '<div id="pdfResults">'+heading(all[0].last?'Continue reading':'On your shelf')+row(all[0],true)+(all.length>1?
     heading('More books','<small>'+count(all.length-1)+'</small>')+all.slice(1).map(m=>row(m,false)).join(''):'')+'</div>'
    if($('pdfFilter')){
-    const results=$('pdfResults'),original=results.innerHTML
+    const results=$('pdfResults'),original=[...results.childNodes]
     $('pdfFilter').oninput=()=>{
      const q=norm(val('pdfFilter'))
-     results.innerHTML=q?(all.filter(m=>norm(m.name).includes(q)).map(m=>row(m,false)).join('')||empty('No matching books.')):original
+     if(q)results.innerHTML=all.filter(m=>norm(m.name).includes(q)).map(m=>row(m,false)).join('')||empty('No matching books.')
+     else results.replaceChildren(...original)
     }
    }
   }catch{
@@ -126,7 +127,7 @@ const pdfBooks=(()=>{
  function row(m,first){
   const name=esc(title(m)),id=esc(m.id)
   return `<article class="pdfItem${first?' recent':''}" data-id="${id}">
-   <button type="button" class="pdfOpen" onclick="pdfBooks.open(this.closest('article').dataset.id)">
+   <button type="button" class="pdfOpen" data-click="book">
     ${m.cover?`<img alt="" src="${esc(m.cover)}">`:`<span class="bookCover">${icon('book',22)}${m.format==='epub'?'EPUB':'TXT'}</span>`}
     <span class="pdfInfo"><b>${name}</b>
      <small>${progress(m)} · ${m.format?m.format.toUpperCase():m.text?'Text view':'Page view'}</small>
@@ -134,7 +135,7 @@ const pdfBooks=(()=>{
      <span class="pdfResume">${first&&m.last?'Resume':'Open'} ${icon('go',16)}</span>
     </span>
    </button>
-   ${button(icon('trash',19),"pdfBooks.remove(this.closest('article').dataset.id)",'pdfDelete','aria-label="Remove '+name+'"')}
+   ${button(icon('trash',19),el=> pdfBooks.remove(el.closest('article').dataset.id),'pdfDelete','aria-label="Remove '+name+'"')}
   </article>`
  }
  async function remove(id){
@@ -220,21 +221,21 @@ const pdfBooks=(()=>{
   const d=document.createElement('dialog')
   d.id='pdfReader'
   d.setAttribute('aria-label','PDF reader')
-  d.innerHTML=`<header>${circle('back','pdfBooks.close()','Close PDF')}
+  d.innerHTML=`<header>${circle('back',()=> pdfBooks.close(),'Close PDF')}
     <div class="grow"><h1 id="pdfTitle">Opening PDF…</h1><small id="pdfStatus" role="status">Loading…</small></div>
-    ${button('Text view','pdfBooks.toggle()','soft','id="pdfToggle" disabled')}</header>
+    ${button('Text view',()=> pdfBooks.toggle(),'soft','id="pdfToggle" disabled')}</header>
    <div id="pdfPane" tabindex="0" aria-label="Document page"></div>
    <section id="quickCard" aria-label="New card" hidden></section>
    <div id="pdfSelection"  class="row" hidden><span id="pdfHint" class="grow"></span>
-    ${button('Cascade','pdfBooks.cascade()','outline','id="pdfFlow" aria-label="Cascade" aria-pressed="false"')}
-    ${button('Clear','pdfBooks.clear()','link','id="pdfClear" hidden')}
-    ${button('Add card','pdfBooks.addCard()','primary','id="pdfCard" disabled')}</div>
+    ${button('Cascade',()=> pdfBooks.cascade(),'outline','id="pdfFlow" aria-label="Cascade" aria-pressed="false"')}
+    ${button('Clear',()=> pdfBooks.clear(),'link','id="pdfClear" hidden')}
+    ${button('Add card',()=> pdfBooks.addCard(),'primary','id="pdfCard" disabled')}</div>
    <div id="pdfBar" hidden>
-    ${circle('back','pdfBooks.step(-1)','Previous PDF page')}
-    <form onsubmit="pdfBooks.jump();return false"><input type="number" inputmode="numeric" min="1" id="pdfNumber" aria-label="Page number" required><span id="pdfTotal"></span></form>
-    ${circle('go','pdfBooks.step(1)','Next PDF page')}
+    ${circle('back',()=> pdfBooks.step(-1),'Previous PDF page')}
+    <form data-submit="page"><input type="number" inputmode="numeric" min="1" id="pdfNumber" aria-label="Page number" required><span id="pdfTotal"></span></form>
+    ${circle('go',()=> pdfBooks.step(1),'Next PDF page')}
     <span class="grow"></span>
-    ${circle('minus','pdfBooks.zoom(-1)','Zoom out')}${circle('plus','pdfBooks.zoom(1)','Zoom in')}
+    ${circle('minus',()=> pdfBooks.zoom(-1),'Zoom out')}${circle('plus',()=> pdfBooks.zoom(1),'Zoom in')}
    </div>`
   d.oncancel=e=>{e.preventDefault();goBack()}
   d.onkeydown=e=>{
@@ -561,32 +562,32 @@ const pdfBooks=(()=>{
   if(!panel.hidden)return
   const linkedBooks=orderedDecks().filter(d=>d.bookId===m.id)
   const dest=linkedBooks.find(d=>d.id===activeDeck)||linkedBooks.find(d=>d.id===state.lastDeck)||
-   linkedBooks[0]||deck(state.lastDeck)||orderedDecks().find(d=>!d.sample)||state.decks[0]
+   linkedBooks[0]||personalDeck()
   const page=selected?.page||m.page
   s.quickOrigin=m.name+' · p. '+page
   panel.innerHTML=`<div class="splitTools">
     <div id="cardGrip" aria-hidden="true"></div>
     <div class="row">
-     ${button(icon('minus',19),'pdfBooks.zoom(-1)','circle','id="quickOut" aria-label="Zoom out"')}
+     ${button(icon('minus',19),()=> pdfBooks.zoom(-1),'circle','id="quickOut" aria-label="Zoom out"')}
      <span id="quickZoom" aria-live="polite"></span>
-     ${button(icon('plus',19),'pdfBooks.zoom(1)','circle','id="quickIn" aria-label="Zoom in"')}
+     ${button(icon('plus',19),()=> pdfBooks.zoom(1),'circle','id="quickIn" aria-label="Zoom in"')}
      <label for="cardHeight">Card height <span id="heightValue" aria-hidden="true"></span></label>
      <input type="range" min="25" max="75" step="1" id="cardHeight" aria-label="Card height">
     </div>
    </div>
    <div id="quickBody"><div id="quickFields">
     <div class="row"><b class="grow">Card · p. ${page}</b>
-     ${s.editor?'':button('Full editor','pdfBooks.expandQuick()','link')}
-     ${button('Cancel','pdfBooks.hideQuick()','link')}</div>
+     ${s.editor?'':button('Full editor',()=> pdfBooks.expandQuick(),'link')}
+     ${button('Cancel',()=> pdfBooks.hideQuick(),'link')}</div>
     ${field('Word or expression','quickTerm',selected?.term||'','required')}
     <label>Example in context<textarea id="quickExample" rows="2" placeholder="Use this as the answer">${esc(selected?.example||'')}</textarea></label>
     ${field('Definition','quickDefinition','','placeholder="Optional with an example"')}
     <div class="grid">${select('Language','quickLang',languages,dest?.lang||'en')}
-     ${select('Notebook','quickDeck',deckNames(),dest?.id)}</div>
-    ${dest?'':'<p>Create a notebook later to finish this draft.</p>'}
+     ${select('Notebook','quickDeck',dest?deckNames():{'':'My words (new)',...deckNames()},dest?.id||'')}</div>
+    ${dest?'':'<p>Saving a card creates your personal notebook.</p>'}
    </div>
-   <div class="grid quickActions">${button('Save draft','pdfBooks.saveQuick(true)','soft')}
-     ${button('Save card','pdfBooks.saveQuick(false)','primary',dest?'':'disabled')}</div>
+   <div class="grid quickActions">${button('Save draft',()=> pdfBooks.saveQuick(true),'soft')}
+     ${button('Save card',()=> pdfBooks.saveQuick(false),'primary')}</div>
    </div>`
   const setLang=()=>{$('quickTerm').lang=$('quickExample').lang=val('quickLang')}
   $('quickLang').onchange=setLang
@@ -615,10 +616,18 @@ const pdfBooks=(()=>{
   close()
   editWord('',day(),data,'pdf',()=>{back();open(id)})
  }
- function hideQuick(saved=false){
+ async function leaveQuick(){
+  if($('quickCard').inert)return false
+  if(JSON.stringify(quickData())===current.initialQuick)return true
+  const result=await chooseAction('Unsaved card','Keep your changes before leaving the reader?',[
+   ['stay','Keep editing'],['save','Save draft','primary'],['discard','Discard','danger']])
+  if(result==='save')return saveQuick(true)
+  return result==='discard'
+ }
+ async function hideQuick(saved=false){
   const s=current,panel=$('quickCard')
   if(panel.inert)return
-  if(!saved&&JSON.stringify(quickData())!==s.initialQuick&&!confirm('Discard this unsaved card?'))return
+  if(!saved&&(!await leaveQuick()||panel.hidden))return
   keepPage(s,()=>{
    panel.hidden=true
    s.dialog.classList.remove('capturing')
@@ -633,17 +642,22 @@ const pdfBooks=(()=>{
   const s=current,w={...quickData(),id:uid(),date:day(),level:'new',known:false}
   if(!w.term){$('quickTerm').focus();return toast('Enter a word or expression')}
   if(!draft&&!gloss(w)){$('quickExample').focus();return toast('Add an example or definition, or save a draft.')}
-  if(!draft&&!w.deck)return toast('Choose a notebook or save a draft.')
-  if(!draft&&byDeck(w.deck).some(x=>senseKey(x,sourceLang(x))===senseKey(w,w.lang)))return toast('This card is already in the notebook')
+
+  if(!draft&&w.deck&&byDeck(w.deck).some(x=>senseKey(x,sourceLang(x))===senseKey(w,w.lang)))return toast('This card is already in the notebook')
   const target=draft?'inbox':'words',previous=state[target],last=state.lastDeck
+  const created=!draft&&!w.deck
+  if(created){
+   w.deck=uid()
+   state.decks.push({id:w.deck,name:'My words',lang:w.lang,to:opposite(w.lang),symbol:'book',color:defaultColor(state.decks.length)})
+  }
   state[target]=draft?[w,...previous]:[...previous,w]
   if(w.deck)state.lastDeck=w.deck
   $('quickCard').inert=true
   const ok=draft?await save():await linked.persist()
-  if(!ok){state[target]=previous;state.lastDeck=last;linked.rebuild()}
+  if(!ok){if(created)state.decks.pop();state[target]=previous;state.lastDeck=last;linked.rebuild()}
   if(s!==current)return
   $('quickCard').inert=false
-  if(ok){hideQuick(true);toast(draft?'Saved to inbox':'Card saved')}
+  if(ok){hideQuick(true);toast(draft?'Saved to inbox':'Card saved');return true}
  }
 
  async function renderPage(s,page,text){
@@ -787,5 +801,5 @@ const pdfBooks=(()=>{
  }
  window.addEventListener('pagehide',()=>flush())
  document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()})
- return {summary,library,list,open,importFile,importFiles,close,remove,flush,jump,step,toggle,zoom,clear,addCard,cascade,hideQuick,saveQuick,expandQuick}
+ return {summary,library,list,open,importFile,importFiles,close,remove,flush,jump,step,toggle,zoom,clear,addCard,cascade,leaveQuick,hideQuick,saveQuick,expandQuick}
 })()

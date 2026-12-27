@@ -4,9 +4,15 @@ VocPuppy is a personal Android project for learning English and Spanish through 
 
 Both themes use blue (#5AA9E6), sky blue (#7FC8F8), smoke white (#F9F9F9), yellow (#FFE45E) and pink (#FF6392). Darker shades keep text readable. Change the theme in **Settings → Dark mode**. Saved notebook colors are preserved.
 
+## Version 0.11.4
+
+The [0.11.3 audit](docs/audit-0.11.3/README.md) records the original issues. See [verification and comparison screenshots](docs/verification-0.11.4/README.md). In 0.11.4, Home starts the day's review in one tap. **Customize** opens study options. **Try 3 sample cards** gives new learners a short first session. The first personal card defaults to a new **My words** notebook, separate from Sample. The progress bar covers today's available queue, which can be smaller than the configured goal. **Mastered** is a manual choice.
+
+When leaving a changed card, choose **Keep editing**, **Save draft** or **Save changes**, or **Discard**. Drafts are in **Inbox**. If another window saved a newer library, VocPuppy blocks the older window's save. Copy any unsaved text before choosing **Reload**, then reapply your edit. Use one window when switching versions, since older releases lack this protection.
+
 ## Try it
 
-- **Android 8 or later** — Download the signed debug APK from [Releases](https://github.com/sdiazlor/VocPuppy/releases/latest).
+- **Android 8 or later** — Download the signed APK from [Releases](https://github.com/sdiazlor/VocPuppy/releases/latest).
 - **Browser** — Download the standalone HTML file from the same release and open it locally. Android features such as sharing from other apps and the home screen widget require the APK.
 - **Android Studio** — Clone this repository and open the project root. See [Android Studio and local testing](#android-studio-and-local-testing).
 
@@ -18,13 +24,13 @@ VocPuppy has an English interface and supports English and Spanish study in both
 2. Open the latest signed APK on the same Android device and choose **Update**. Keep the existing installation. If Android refuses an update, check the signing certificate and version before proceeding.
 3. Check your notebooks, inbox and activity. **Settings → Data and backups → Export pre-update backup** saves a copy of the previous data when a snapshot is available.
 
-Install the latest APK manually once if you are upgrading from 0.9.0 or earlier. Starting with 0.10.0, VocPuppy checks the latest public GitHub release on startup and when you return after at least a minute since the last check. This sends normal network request metadata to GitHub. Your cards, files and progress stay on your device.
+Install the latest APK manually once if you are upgrading from 0.9.0 or earlier. Starting with 0.10.0, VocPuppy checks the latest public GitHub release on startup and when you return after at least a minute since the last check. This sends request metadata to GitHub and excludes vocabulary. To check manually only, turn off **Automatically check for updates** in Settings and save. This preference stays with the device when you restore a backup.
 
 When a newer version is available, tap **Update** on Home or in **Settings → App updates**. You can also select **Check for updates** there. With notification permission, Android shows one notification per new version. If prompted, allow installs from VocPuppy and return to the app. VocPuppy verifies the download size, SHA-256 digest, package ID, higher version code and signing certificate. Confirm the installation in Android. The standalone browser version offers an HTML download. Export a backup before switching files and restore it if the new file opens in a separate storage area.
 
 The app keeps its package ID, entry URL and storage keys. On launch after a version change, it snapshots the saved record before migrating it. The Android marker uses the version name and code. The browser uses the release in storage.js. The latest pre-update snapshot remains available across normal launches. The next update replaces that snapshot. A storage or migration error stops startup to avoid initializing an empty library over existing data.
 
-An in-app snapshot shares the app's local storage. Clearing storage, uninstalling or losing the device can remove both copies. Keep a separate full JSON export. The file is unencrypted and includes photos, notebooks, settings, drafts and review progress. Restoring it replaces the current data after confirmation. CSV imports add vocabulary to a notebook and skip matching senses. Browser and Android stores are separate. Use JSON to move between them.
+An in-app snapshot shares the app's local storage. Clearing storage, uninstalling or losing the device can remove both copies. Keep a separate full JSON export. The file is unencrypted and includes photos, notebooks, settings, drafts and review progress. Copy book files separately. Restore accepts JSON up to 64 MB and compares notebook, card and draft counts before replacing data. **Back up first** exports the current library and cancels the replacement. Start Restore again when ready. Android cloud backup and device transfer are excluded by the app's backup rules. CSV imports add vocabulary to a notebook and skip matching senses. Browser and Android stores are separate. Use JSON to move between them.
 
 The legacy version 1 migration keeps personal English–Spanish cards, skips unsupported language pairs and unchanged entries from old built-in packs, and retains events for included cards. It omits old session summaries when some events were excluded. The 0.7 to 0.8 update retains the existing version 2 schema and translates only matching factory sample text.
 
@@ -77,9 +83,9 @@ A card needs a term plus an example, definition or translation. If you enter onl
 - Save a definition, a translation or both. Add examples one per line. Tap each speaker to play an example. Record the book title, page, article or URL under **Topic, register and source**. Duplicate a card to make a separate editable copy.
 - Use **Add from text** to paste a passage or open a PDF, unprotected EPUB or UTF-8 TXT file. Tap the first and last words of an expression. On Android, share text or select text in another app and choose VocPuppy. Save incomplete entries to **Inbox** and finish them later.
 - **Search Wiktionary** sends the selected term and language to FreeDictionaryAPI.com. Review the definition and attribution. **More dictionaries** links to external dictionaries. Voice output and dictionary services can require a network connection.
-- In **My vocabulary**, check known words, select a level or filter by type, topic and register. Select multiple entries to move, tag or update their level. Edit a notebook to choose its icon and background.
+- In **My vocabulary**, use All, Known or Learning, then open **Filters** for Missed, Repeated, type, topic, register or level. **Clear filters** also resets search. Select multiple entries to move, tag or update their level. Edit a notebook to choose its icon and background.
 - Study flashcards, multiple choice, dictation and auto-play. Examples rotate over reviews. **Shadowing** repeats sentences at your chosen speed and pause length without recording your voice. **What would you say?** uses situations and sample replies. **Patterns** takes one gap, as in *Would you mind ___?*, and one fill per line, such as *helping me* or *opening the window*. Optionally add a hint with *Ask for help → helping me*.
-- The daily queue prioritizes due cards and respects notebook limits. Auto-play does not increase the daily count. Activity tracks sessions and streaks. The widget and reminders can display study content outside the app.
+- The daily queue prioritizes due cards and respects notebook limits. Auto-play does not increase the daily count. Activity tracks sessions and streaks. On Android, reminders and the widget default to **Time to practice**. Enable word previews only if you want vocabulary visible outside the app. Restore turns previews off and applies the saved reminder time. Settings shows notification permission and schedule status. Clear the time and save to turn reminders off.
 
 ## Organize cards
 
@@ -88,22 +94,26 @@ A card needs a term plus an example, definition or translation. If you enter onl
 - Open a card from a filtered list. **Previous** and **Next** follow that list, including results beyond the first screen. If you have edits, you can save before switching or cancel to keep editing.
 - **Move or copy** searches all notebooks. Choose one or more destinations. The original moves to the first new destination. Extra copies start a separate review schedule. Check **Keep originals** to copy only. Existing matches stay untouched. Select **Pin** and then **Save pins**, or pin while moving. You can also pin a notebook in its editor.
 - For a batch, choose **Select** in a notebook or My vocabulary. Switch **Select from** or search again to include cards from other notebooks. The selected count includes hidden results. Use **Move or copy to notebooks** to choose destinations.
-- **Save card** and **Delete card** are at the top of the editor. **Delete card** defaults to every matching term in the same source language, including other meanings. Choose **Only this card** to keep the others.
+- **Save card** stays near the top while you scroll. **Delete card** is at the bottom and defaults to **Only this card**. To delete other meanings in the same language too, explicitly select all matches and check the count.
 - **Delete selected** defaults to the cards you checked, including any hidden by your current search. Choose **All matching cards** to include other notebooks and meanings in the same source language. Check the count before confirming. Study history stays in Activity.
 
 ## Study and accessibility
 
-Multiple choice generates alternatives for the current card. If there are no distinct choices, that question becomes a flashcard. On large libraries, IndexedDB records small review changes and merges them into the main record at the next full save or launch. Activity shows 50 newly added cards at a time.
+Multiple choice and dictation save each graded answer when it is checked. Continue advances without counting the same answer twice. Multiple choice generates alternatives for the current card. If there are no distinct choices, that question becomes a flashcard. On large libraries, IndexedDB records small review changes and merges them into the main record at the next full save or launch. Activity shows 50 newly added cards at a time.
 
 The interface announces counts and selection state, restores keyboard focus after list changes and respects reduced motion. The accessibility test uses Playwright and axe-core. Automated checks supplement manual screen reader and device testing.
 
 ## Repeated terms
 
-Open **Notebooks → Repeated terms** to search by term or notebook and jump to a matching card. The **Repeated** filter shows matches in a word list. VocPuppy groups the same term across notebooks by source language, ignoring case and extra spaces. It preserves accents. When existing copies disagree, the highest level wins. Changing the level or Known checkbox updates all matching copies, including when you lower the level. Meanings, examples and review schedules remain independent.
+Open **Notebooks → Repeated terms** to search by term or notebook and jump to a matching card. The **Repeated** filter shows matches in a word list. VocPuppy groups the same term across notebooks by source language, ignoring case and extra spaces. It preserves accents. When existing copies disagree, the highest level wins. Changing a shared level updates all matching copies, including when you lower the level. Meanings, examples and review schedules remain independent.
 
 ## CSV
 
 Choose **Notebooks → Import CSV files** to select several files. Each valid file creates a notebook named after the file without its extension. Name collisions get numbered suffixes such as Travel (2). The summary shows results for each file. To add a single file to an existing notebook, open that notebook and choose **Import CSV**.
+
+In a notebook, **Export CSV** lets you choose all matching results across pages or the entire notebook. Both choices show counts. A CSV contains readable text. Check the scope before sharing.
+
+Imports accept up to 10 MB per CSV file, 100,000 data rows and 128 columns. Cancel during reading or at the single-file confirmation to leave that file out. Stopping a batch keeps notebooks already saved.
 
 Use UTF-8 and a comma, semicolon or tab separator. Include the term column and at least one of example, definition or meaning. The meaning column is the optional translation. Quote fields containing line breaks or separators and double any internal quotation marks.
 
@@ -115,15 +125,18 @@ Languages are en and es. Supported registers are neutral, formal, informal, coll
 
 ## Android Studio and local testing
 
-Open the folder containing settings.gradle in Android Studio, sync Gradle and run app. Use Android SDK 37 with Android 8 or later on the device. Run `./gradlew assembleDebug` or use `./tools/build-local.sh` with Build Tools 36.0.0. The latter builds dist/VocPuppy-debug.apk and verifies the signature.
+Open the project root in Android Studio and sync Gradle with Android SDK 37. Run `./gradlew assembleDebug` to create a separate development build under `es.huellitas.vocab.dev` using the SDK debug key. Run `./gradlew :app:lintRelease :app:lintDebug` for Android checks.
 
-Keep the original .local/huellitas-debug.keystore safe and private. The source archive deliberately excludes it. A new key in a separate checkout cannot sign an in-place update for this installation. Increment versionCode and versionName in app/build.gradle for each release, update APP_RELEASE in storage.js, and keep the package name and WebView URL stable. Publish stable releases with a tag of the form `vX.Y.Z` and assets named `VocPuppy-X.Y.Z.apk` and `VocPuppy-X.Y.Z.html`.
+For a signed local release, use `./tools/build-local.sh` with SDK 37, Build Tools 36.0.0, a JDK and Python 3. It builds the versioned APK and standalone HTML in `dist/`, checks the APK signature and alignment, and refuses a debuggable package, unexpected signer or mismatched package/version. The signing store uses alias `vocpuppy`. Override the store and password file paths with `VOCPUPPY_KEYSTORE` and `VOCPUPPY_PASSWORD_FILE` when needed. Defaults are `.local/vocpuppy-release.p12` and `~/Library/Application Support/VocPuppy/signing-password`. Keep them private and back them up separately. The original `.local/huellitas-debug.keystore` contains the same signing identity. Secure it offline as a legacy backup. Never distribute signing files or passwords with the project.
+
+Increment versionCode and versionName in app/build.gradle for each release, update APP_RELEASE in storage.js, and keep the package name and WebView URL stable. Publish stable releases with a tag of the form `vX.Y.Z` and assets named `VocPuppy-X.Y.Z.apk` and `VocPuppy-X.Y.Z.html`.
 
 Run `python3 tools/preview.py` and `python3 tools/serve.py`, then open http://127.0.0.1:8765/ in the same browser profile. The server serves only the bundled HTML. Opening the file directly can use a different storage area.
 
 With Node.js, Playwright, pdf-lib, axe-core, Chromium and Python 3 installed, run the following from the project directory. Set CHROME to a Chromium executable if needed. The upgrade test accepts a path to the prior distribution as an argument and uses an isolated browser profile.
 
 ```sh
+node tests/audit.cjs
 node tests/browser.cjs
 node tests/sentences.cjs
 node tests/palette.cjs
@@ -133,6 +146,7 @@ node tests/quality.cjs
 node tests/card-management.cjs
 node tests/examples.cjs
 node tests/scroll.cjs
+node tests/upgrade.cjs dist/VocPuppy-0.11.3.html
 node tests/upgrade.cjs dist/VocPuppy-0.11.2.html
 node tests/upgrade.cjs dist/VocPuppy-0.11.1.html
 node tests/accessibility.cjs

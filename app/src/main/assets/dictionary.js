@@ -3,11 +3,12 @@
 // Only the selected term is sent, and only on an explicit search.
 function dictionaryControls(){
  return `<div class="dictActions">
- ${button(icon('search',17)+' Search Wiktionary','searchDictionary()','link')}
- ${button('More dictionaries',"toggleSources()",'link','id="moreSources" aria-expanded="false" aria-controls="sources"')}</div>
+ ${button(icon('search',17)+' Search Wiktionary',()=> searchDictionary(),'link')}
+ ${button('More dictionaries',()=> toggleSources(),'link','id="moreSources" aria-expanded="false" aria-controls="sources"')}</div>
+ <p class="providerNote">Search sends the term and language to FreeDictionaryAPI.com for Wiktionary results.</p>
  <div id="sources" hidden>
  <p>Look up the term and share a definition or example with VocPuppy.</p>
- <div class="dictLinks">${Object.entries({wordreference:'WordReference',cambridge:'Cambridge',reverso:'Reverso Context'}).map(([key,title])=>button(title+' ↗',`lookup('${key}')`,'outline')).join('')}</div>
+ <div class="dictLinks">${Object.entries({wordreference:'WordReference',cambridge:'Cambridge',reverso:'Reverso Context'}).map(([key,title])=>button(title+' ↗',()=> lookup(key),'outline')).join('')}</div>
  </div>
  <div id="definitions" aria-live="polite"></div>`
 }
@@ -79,9 +80,9 @@ function filterDictionary(){
   item.onclick=()=>applySense(c,wiki)
   box.appendChild(item)
  }
- box.insertAdjacentHTML('beforeend','<div class="credits">'+button('Wiktionary','','link','id="wikiPage"')+' · '+
-  button('FreeDictionaryAPI.com',"openExternal('https://freedictionaryapi.com/')",'link')+' · '+
-  button('CC BY-SA 4.0',"openExternal('https://creativecommons.org/licenses/by-sa/4.0/')",'link')+'</div>')
+ box.insertAdjacentHTML('beforeend','<div class="credits">'+button('Wiktionary',null,'link','id="wikiPage"')+' · '+
+  button('FreeDictionaryAPI.com',()=> openExternal('https://freedictionaryapi.com/'),'link')+' · '+
+  button('CC BY-SA 4.0',()=> openExternal('https://creativecommons.org/licenses/by-sa/4.0/'),'link')+'</div>')
  $('wikiPage').onclick=()=>openExternal(wiki)
  box.scrollTop=0
 }

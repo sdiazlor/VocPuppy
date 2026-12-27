@@ -65,8 +65,8 @@ function grammarHome(resume=false){
  if(!resume)grammarView={query:'',group:'',results:[],top:0}
  const {query,group,top}=grammarView
  show(header('Grammar')+
- '<div class="grammarSearch"><input type="search" aria-label="Search lessons and examples" placeholder="Search lessons and examples" id="grammarQuery" value="'+esc(query)+'" oninput="showLessons()">'+
- '<select id="grammarGroup" aria-label="Grammar topic" onchange="showLessons()">'+options({'':'All topics',...Object.fromEntries(grammarTopics.map(g=>[g,g]))},group)+'</select></div>'+
+ '<div class="grammarSearch"><input type="search" aria-label="Search lessons and examples" placeholder="Search lessons and examples" id="grammarQuery" value="'+esc(query)+'" data-input="showLessons">'+
+ '<select id="grammarGroup" aria-label="Grammar topic" data-change="showLessons">'+options({'':'All topics',...Object.fromEntries(grammarTopics.map(g=>[g,g]))},group)+'</select></div>'+
  '<p class="sub" id="lessonCount" role="status"></p><div id="lessonList"></div>','home')
  showLessons()
  root.scrollTo(0,top)
@@ -82,16 +82,16 @@ function showLessons(){
   const l=grammarLessons[i],h=l.group!==last?heading(esc(l.group)):''
   last=l.group
   const match=q&&l.examples.find(s=>grammarFind(s).includes(q))
-  return h+button('<span class="grow">'+esc(l.title)+'<small>'+esc(match||l.form)+'</small></span><small aria-label="'+l.examples.length+' examples">'+l.examples.length+'</small>'+icon('right',17),'openLesson('+n+')','tile')
+  return h+button('<span class="grow">'+esc(l.title)+'<small>'+esc(match||l.form)+'</small></span><small aria-label="'+l.examples.length+' examples">'+l.examples.length+'</small>'+icon('right',17),()=> openLesson(n),'tile')
  }).join('')||empty('No lessons match. Try a different topic or phrase.')
 }
 function openLesson(n){
  if($('lessonList'))grammarView.top=root.scrollTop
  const ids=grammarView.results,i=ids[n],l=grammarLessons[i]
  const back=()=>grammarHome(true)
- show(header(l.group,'grammarHome(true)','<small>'+(n+1)+' / '+ids.length+'</small>')+
+ show(header(l.group,()=> grammarHome(true),'<small>'+(n+1)+' / '+ids.length+'</small>')+
  '<article class="lesson"><h1>'+esc(l.title)+'</h1><div class="lessonForm">'+esc(l.form).replaceAll(' · ','<br>')+'</div>'+esc(l.usage)+
- heading('Examples')+'<ol>'+l.examples.map((s,k)=>'<li><span class="grow">'+esc(s)+'</span>'+circle('sound','speak(grammarLessons['+i+'].examples['+k+'],&quot;en&quot;)','Play example '+(k+1))+'</li>').join('')+'</ol></article>'+
- '<div class="grid">'+button('Previous','openLesson('+(n-1)+')','outline',n===0?'disabled':'')+
- (n+1<ids.length?button('Next lesson','openLesson('+(n+1)+')','primary'):button('All lessons','grammarHome()','primary'))+'</div>','home',back)
+ heading('Examples')+'<ol>'+l.examples.map((s,k)=>'<li><span class="grow">'+esc(s)+'</span>'+circle('sound',()=> speak(grammarLessons[i].examples[k],'en'),'Play example '+(k+1))+'</li>').join('')+'</ol></article>'+
+ '<div class="grid">'+button('Previous',()=> openLesson(n-1),'outline',n===0?'disabled':'')+
+ (n+1<ids.length?button('Next lesson',()=> openLesson(n+1),'primary'):button('All lessons',()=> grammarHome(),'primary'))+'</div>','home',back)
 }

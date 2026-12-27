@@ -1,11 +1,12 @@
-"""Verifica la firma v2 RSA-SHA256 del APK de prueba y la integridad de sus archivos."""
+"""Verifica la firma v2 RSA-SHA256 del APK de producción y la integridad de sus archivos."""
 from pathlib import Path
-import sys, zipfile, struct, hashlib, zlib
+import re, sys, zipfile, struct, hashlib, zlib
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes,serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 
-path=Path(sys.argv[1] if len(sys.argv)>1 else 'dist/VocPuppy-debug.apk')
+version=re.search(r'versionName\s*=\s*"([^"]+)"',Path("app/build.gradle").read_text())[1]
+path=Path(sys.argv[1] if len(sys.argv)>1 else f'dist/VocPuppy-{version}.apk')
 apk=path.read_bytes()
 def i(buf,n=0):return struct.unpack_from('<I',buf,n)[0]
 def q(buf,n=0):return struct.unpack_from('<Q',buf,n)[0]
@@ -36,6 +37,7 @@ sig,=records(signature[4:])
 digests,certs,attrs,*extra=records(data)
 assert not any(extra)
 cert,=records(certs)
+assert hashlib.sha256(cert).hexdigest()=='a3555a74eb6052202ba0d5229a9257e77e9ec7d3008417f51b5bd35639196509', 'Unexpected release signer'
 key=x509.load_der_x509_certificate(cert).public_key()
 assert key.public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)==pub
 key.verify(sig,data,padding.PKCS1v15(),hashes.SHA256())
@@ -62,7 +64,7 @@ with zipfile.ZipFile(path) as archive:
     assert len(dex)==i(dex,32) and i(dex,96)>=4
     for name in ['MainActivity','Bridge','Reminder','WordWidget']:
         assert ('Les/huellitas/vocab/'+name+';').encode() in dex
-    for name in ['AndroidManifest.xml','resources.arsc','res/xml/word_widget.xml']:
+    for name in ['AndroidManifest.xml','resources.arsc','res/xml/word_widget.xml','res/xml/data_extraction_rules.xml']:
         b=archive.read(name)
         assert i(b,4)==len(b)
 print('ZIP, alineación, recursos y sumas de comprobación DEX correctos')

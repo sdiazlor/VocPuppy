@@ -15,6 +15,14 @@ public class Bridge extends WebChromeClient {
                 result.confirm(info.versionName + "-" + info.versionCode);
                 return true;
             }
+            if ("hasWidget".equals(cmd)) {
+                result.confirm(String.valueOf(WordWidget.active(host)));
+                return true;
+            }
+            if ("reminderStatus".equals(cmd)) {
+                result.confirm(Reminder.status(host));
+                return true;
+            }
             if ("clipboard".equals(cmd)) {
                 result.confirm(host.clipboardText());
                 return true;

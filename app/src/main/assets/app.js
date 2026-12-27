@@ -1,9 +1,23 @@
 'use strict'
 const $=id=>document.getElementById(id),root=$('root'),nav=$('nav')
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-const button=(txt,fn,cls='',attrs='')=>`<button type="button" class="${cls}" onclick="${fn}" ${attrs}>${txt}</button>`
+// Bind real functions after a template is inserted. Never interpret markup as code.
+let pendingActions=[]
+function bindAction(fn){
+ if(!fn)return ''
+ if(!pendingActions.length)queueMicrotask(()=>{
+  for(const el of document.querySelectorAll('[data-action]')){
+   const run=pendingActions[el.dataset.action]
+   delete el.dataset.action
+   if(run)el.addEventListener('click',()=>run(el))
+  }
+  pendingActions=[]
+ })
+ return 'data-action="'+(pendingActions.push(fn)-1)+'"'
+}
+const button=(txt,fn,cls='',attrs='')=>`<button type="button" class="${cls}" ${bindAction(fn)} ${attrs}>${txt}</button>`
 const circle=(symbol,fn,label)=>button(icon(symbol),fn,'circle',`aria-label="${label}"`)
-const header=(name,fn='home()',extra='')=>`<header>${circle('back',fn,'Back')}<h1>${esc(name)}</h1>${extra}</header>`
+const header=(name,fn=()=>home(),extra='')=>`<header>${circle('back',fn,'Back')}<h1>${esc(name)}</h1>${extra}</header>`
 const track=(n,max)=>`<div class="track"><i style="width:${Math.min(100,n*100/Math.max(1,max))}%"></i></div>`
 const heading=(name,extra='')=>`<div class="heading"><h2>${name}</h2>${extra}</div>`
 const options=(obj,v)=>Object.entries(obj).map(([k,name])=>`<option value="${esc(k)}" ${k==v?'selected':''}>${esc(name)}</option>`).join('')
@@ -14,9 +28,14 @@ const tile=(symbol,color,title,desc,fn)=>button(`${validColor(color)?coverMark(s
 const native=location.search==='?android',modes=['Flashcards','Multiple choice','Dictation','Auto-play','Shadowing','What would you say?','Patterns']
 let db,state,timer,toastTimer,backAction,quiz,photo,activeDeck='',currentFilter='all',page='home',returnView
 function toast(s){$('toast').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').textContent='',3500)}
-let widgetList=''
+let widgetList
 function syncWidget(){
  if(!native)return
+ if(state.previews!==true||(!state.alarm&&prompt('hasWidget','')!=='true')){
+  if(widgetList!=='')prompt('widget','')
+  widgetList=''
+  return
+ }
  const learning=[],pool=[],today=day()
  for(const w of state.words){
   if(w.known)continue
@@ -27,15 +46,7 @@ function syncWidget(){
  const list=(pool.length?pool:learning).slice(0,250).map(w=>(w.term+' · '+gloss(w)).replace(/[\r\n]+/g,' ').slice(0,160)).join('\n')||'VocPuppy · Practice with Milo'
  if(widgetList!==list){widgetList=list;prompt('widget',list)}
 }
-function save(){
- try{
- if(!db){localStorage.setItem(PRIMARY,JSON.stringify(state));localStorage.setItem(RELEASE_KEY,releaseMarker);syncWidget();return true}
- const tx=db.transaction('app','readwrite');tx.objectStore('app').put(state,PRIMARY);tx.objectStore('app').put(releaseMarker,RELEASE_KEY);tx.objectStore('app').delete(reviewRange())
- return new Promise(resolve=>{tx.oncomplete=()=>{syncWidget();resolve(true)};tx.onabort=()=>{toast('Could not save. Export a backup.');resolve(false)}})
-
- }catch{toast('Could not save. Export a backup.');return false}
-}
-function setup(s){
+async function setup(s){
   state=s?.version===1?migrate(s):s||fresh()
   state.inbox??=[]
   // Freeze legacy position-based colors so deleting another deck does not change them.
@@ -54,9 +65,9 @@ function setup(s){
    }
   }
   if(linked.reconcile().length)updated=true
+  if(state!==s||updated)await save()
   home();syncWidget()
-  if(state!==s||updated)save()
-  if(native)prompt('ready','')
+  if(native){applyDeviceSettings();prompt('ready','')}
   else updates.check()
  }
 
@@ -95,6 +106,7 @@ function syncTheme(){
  if(native)prompt('theme',theme)
 }
 function show(html,tab='',back=home){
+ $('studyFooter')?.remove()
  if($('pdfReader')?.open)pdfBooks.close()
  reader=null;clearDictionary()
  clearTimeout(timer);stopSound();backAction=back;page=tab
@@ -102,43 +114,85 @@ function show(html,tab='',back=home){
  root.innerHTML=html;root.scrollTo(0,0)
  const title=root.querySelector('h1')
  if(title){title.tabIndex=-1;title.focus({preventScroll:true})}
- nav.innerHTML=tab?[['home','Home','home()'],['book','Notebooks','books()'],['plus','Add','editWord()'],['cards','Study','setupQuiz()'],['calendar','Activity','activity()']].map(([i,n,fn])=>button(icon(i,i==='plus'?29:23)+(i==='plus'?'':n),fn,i==='plus'?'add':tab===i?'on':'',`aria-label="${n}" ${tab===i?'aria-current="page"':''}`)).join(''):''
+ nav.innerHTML=tab?[['home','Home',()=>home()],['book','Notebooks',()=>books()],['plus','Add',()=>editWord()],['cards','Study',()=>setupQuiz()],['calendar','Activity',()=>activity()]].map(([i,n,fn])=>button(icon(i,i==='plus'?29:23)+(i==='plus'?'':n),fn,i==='plus'?'add':tab===i?'on':'',`aria-label="${n}" ${tab===i?'aria-current="page"':''}`)).join(''):''
 }
-function goBack(){if($('cardDialog')?.open)return $('cardDialog').close();if($('quickCard')&&!$('quickCard').hidden)return pdfBooks.hideQuick();if($('fileReport')?.open)return imports.back();if($('pdfReader')?.open)return pdfBooks.close();if($('cardAssistant')?.open)return assistant.close();if($('coverPicker')?.open)return $('coverPicker').close();if($('shareDialog')?.open)return $('shareDialog').close();if(backAction)backAction();else if(native)prompt('exit','')}
+function chooseAction(title,message,actions){
+ return new Promise(resolve=>{
+  const d=document.createElement('dialog')
+  d.className='importReport decision'
+  d.setAttribute('aria-labelledby','decisionTitle')
+  d.innerHTML='<h2 id="decisionTitle">'+esc(title)+'</h2><p class="sub">'+esc(message)+'</p>'
+  const finish=key=>{d.onclose=null;d.close();d.remove();resolve(key)}
+  for(const [key,text,style='outline',disabled=false] of actions){
+   const b=document.createElement('button')
+   b.className=style+' full';b.textContent=text;b.disabled=disabled
+   b.onclick=()=>finish(key)
+   d.append(b)
+  }
+  d.onclose=()=>finish(d.returnValue)
+  document.body.append(d);d.showModal()
+ })
+}
+function goBack(){
+ const decision=document.querySelector('dialog.decision[open]')
+ if(decision)return decision.close()
+ if($('fileRead')?.open)return $('fileRead').querySelector('button').click()
+ if($('releaseDialog')?.open)return $('releaseDialog').close()
+ if($('cardDialog')?.open)return $('cardDialog').close()
+ if($('quickCard')&&!$('quickCard').hidden)return pdfBooks.hideQuick()
+ if($('fileReport')?.open)return imports.back()
+ if($('pdfReader')?.open)return pdfBooks.close()
+ if($('cardAssistant')?.open)return assistant.close()
+ if($('coverPicker')?.open)return $('coverPicker').close()
+ if($('shareDialog')?.open)return $('shareDialog').close()
+ if(backAction)backAction()
+ else if(native)prompt('exit','')
+}
 function deckTiles(){
- if(!state.decks.length)return button('Create my first notebook','editDeck()','outline full')
+ if(!state.decks.length)return button('Create my first notebook',()=> editDeck(),'outline full')
  const counts=new Map()
  for(const w of state.words)counts.set(w.deck,(counts.get(w.deck)||0)+1)
- return orderedDecks().map(d=>{const n=counts.get(d.id)||0;return tile(d.symbol,coverColor(d),(d.pinned?'★ ':'')+d.name,`${cardCount(n)} · ${directions[d.lang]}`,`listWords('${d.id}')`)}).join('')
+ return orderedDecks().map(d=>{const n=counts.get(d.id)||0;return tile(d.symbol,coverColor(d),(d.pinned?'★ ':'')+d.name,`${cardCount(n)} · ${directions[d.lang]}`,()=> listWords(d.id))}).join('')
 }
 function knowledgeCount(words){
  return words.filter(w=>w.known).length+' of '+words.length+' known'
 }
+function reviewToday(){
+ const cards=daily()
+ if(!cards.length)return home()
+ mode=0;begin(shuffle(cards),'context',false)
+}
 function home(){
  activeDeck=''
- let n=done().size,count=daily().length
- show(`<header><span class="mark">${icon('paw',29)}</span><h1 class="brand">VocPuppy</h1><span class="chip" aria-label="Streak of ${dayCount(streak())}">${icon('fire',17,true)}${dayCount(streak())}</span>${circle('tune','settings()','Settings')}</header>
+ const n=done().size,count=daily().length
+ const sample=state.words.length===samples.length&&state.words.every(w=>deck(w.deck)?.sample&&samples.some(([term])=>term===w.term))
+ const target=n+count||state.goal
+ const label=!state.words.length?'Add a card':count?(sample?'Try '+count+' sample '+(count===1?'card':'cards'):'Review '+cardCount(count)):sample?'Add your first word':'Practice'
+ const action=!state.words.length||(!count&&sample)?()=>editWord():count?reviewToday:()=>setupQuiz()
+ show(`<header class="homeHeader"><span class="mark">${icon('paw',29)}</span><h1 class="brand">VocPuppy</h1><span class="chip" aria-label="Streak of ${dayCount(streak())}">${icon('fire',17,true)}${dayCount(streak())}</span>${circle('tune',()=> settings(),'Settings')}</header>
  <div id="updateNotice" role="status" hidden></div>
- <section class="hero"><b>${n>=state.goal?'Goal reached!':'Today’s goal'}</b><h1>${n} <span>of ${cardCount(state.goal)}</span></h1>${track(n,state.goal)}
- ${button((!state.words.length?'Add':count?'Start':'Practice')+icon('go',19),!state.words.length?'editWord()':count?"setupQuiz('today')":"setupQuiz()",'primary')}${puppy()}</section>
- <div class="capture-home">${tile('clipboard',1,'Add from text','Paste text or open a PDF, EPUB or TXT file','editWord();openReader()')}</div>
- ${tile('check',2,'My vocabulary',knowledgeCount(state.words),'listWords()')}
- ${tile('cap',4,'Grammar',grammarLessons.length+' lessons · '+grammarCount+' examples','grammarHome()')}
- <div id="pdfHome">${tile('document',0,'Book library','Add PDFs, EPUBs or TXT files','pdfBooks.library()')}</div>
+ <section class="hero"><b>${n>=state.goal?'Goal reached!':!count&&n?'All caught up!':sample?'Sample session':'Today’s review'}</b><h1>${n} <span>of ${cardCount(target)}</span></h1>${track(n,target)}
+ ${button(label+icon('go',18),action,'primary')}${puppy()}</section>
+ <div class="todayTools"><span>${!count&&n?'You’ve reviewed all '+cardCount(n)+' in today’s queue.':'Daily goal · '+cardCount(state.goal)}</span>
+ ${count?button('Customize',()=> setupQuiz('today'),'link'):button('Change goal',()=> settings(),'link')}</div>
+ <div class="capture-home">${tile('clipboard',1,'Add from text','Paste text or open a PDF, EPUB or TXT file',()=> {editWord();openReader()})}</div>
+ ${tile('check',2,'My vocabulary',knowledgeCount(state.words),()=> listWords())}
+ ${tile('cap',4,'Grammar',grammarLessons.length+' lessons · '+grammarCount+' examples',()=> grammarHome())}
+ <div id="pdfHome">${tile('document',0,'Book library','Add PDFs, EPUBs or TXT files',()=> pdfBooks.library())}</div>
  ${heading('Quick review',inboxButton())}
- <div class="grid">${button(icon('star',21,true)+' Favorites · '+state.words.filter(w=>w.star).length,"listWords('','star')",'quick favorites')}
- ${button(icon('bolt',21,true)+' Missed · '+state.words.filter(w=>w.miss).length,"listWords('','miss')",'quick missed')}</div>
- ${heading('My notebooks',button(icon('plus',17)+' New','editDeck()','link'))}${deckTiles()}`,'home',null)
+ <div class="grid">${button(icon('star',21,true)+' Favorites · '+state.words.filter(w=>w.star).length,()=> listWords('','star'),'quick favorites')}
+ ${button(icon('bolt',21,true)+' Missed · '+state.words.filter(w=>w.miss).length,()=> listWords('','miss'),'quick missed')}</div>
+ ${heading('My notebooks',button(icon('plus',17)+' New',()=> editDeck(),'link'))}${deckTiles()}`,'home',null)
  pdfBooks.summary();updates.render()
 }
 function books(){
  activeDeck=''
- show(header('Notebooks','home()',circle('plus','editDeck()','Create notebook'))+tile('check',2,'My vocabulary',knowledgeCount(state.words),'listWords()')+'<div class="grid notebookTools">'+button(icon('plus',18)+' Import CSV files','imports.picker()','soft')+button(icon('stack',18)+' Repeated terms','linked.check()','outline')+'</div>'+heading('My notebooks',inboxButton())+deckTiles()+button('Import CSV or restore a backup','settings()','link full'),'book')
+ show(header('Notebooks',()=> home(),circle('plus',()=> editDeck(),'Create notebook'))+tile('check',2,'My vocabulary',knowledgeCount(state.words),()=> listWords())+'<div class="grid notebookTools">'+button(icon('plus',18)+' Import CSV files',()=> imports.picker(),'soft')+button(icon('stack',18)+' Repeated terms',()=> linked.check(),'outline')+'</div>'+heading('My notebooks',inboxButton())+deckTiles()+button('Import CSV or restore a backup',()=> settings(),'link full'),'book')
 }
 function editDeck(id){
  const d=deck(id)||{name:'',lang:'en',to:'es',symbol:'book'}
  returnView=id?()=>listWords(id):books
- show(header(id?'Edit notebook':'New notebook','returnView()')+
+ show(header(id?'Edit notebook':'New notebook',()=> returnView())+
  field('Name','name',d.name,'maxlength="70" placeholder="e.g. Books"')+
  select('Default direction','lang',directions,d.lang)+
  notebookResource(d)+
@@ -146,7 +200,7 @@ function editDeck(id){
  `<label class="choiceRow"><input type="checkbox" id="pinDeck" ${d.pinned?'checked':''}>Pin notebook to the top</label>`+
  field('Daily card limit','quota',d.quota||'','type="number" min="1" max="999" placeholder="No limit"')+
  '<p class="sub">This limit applies to your daily goal. You can always practice more in Study.</p>'+
- button('Save',`storeDeck('${id||''}')`,'primary full','id="saveDeck"')+(id?button('Delete notebook',`removeDeck('${id}')`,'danger full'):''),'',returnView)
+ button('Save',()=> storeDeck(id||''),'primary full','id="saveDeck"')+(id?button('Delete notebook',()=> removeDeck(id),'danger full'):''),'',returnView)
  refreshSavedFields()
  loadBookLinks(d)
 }
@@ -180,9 +234,18 @@ async function storeDeck(id){
  }
  if(submit===$('saveDeck'))listWords(d.id)
 }
-function removeDeck(id){
- if(!confirm('Delete this notebook and its cards?'))return
- state.decks=state.decks.filter(d=>d.id!==id);state.words=state.words.filter(w=>w.deck!==id);linked.rebuild();save();books()
+async function removeDeck(id){
+ if($('saveDeck').disabled)return
+ if(!confirm('Delete “'+deck(id).name+'” and '+cardCount(byDeck(id).length)+'? This cannot be undone.'))return
+ const before={decks:state.decks,words:state.words}
+ $('saveDeck').disabled=true
+ state.decks=state.decks.filter(d=>d.id!==id);state.words=state.words.filter(w=>w.deck!==id);linked.rebuild()
+ if(!await save()){
+  Object.assign(state,before);linked.rebuild()
+  if($('saveDeck'))$('saveDeck').disabled=false
+  return
+ }
+ books()
 }
 const filters={all:'All',known:'Known',learning:'Learning',repeated:'Repeated',star:'Favorites',miss:'Missed',due:'Due',new:'New',passed:'Last answer correct'}
 function filtered(id,f){
@@ -195,18 +258,29 @@ function listWords(id='',f='all',query='',scope='all',values={}){
  batch=null;linked.rebuild()
  activeDeck=id;currentFilter=f
  const back=id?books:home
- show(header(deck(id)?.name||'My vocabulary',id?'books()':'home()',id?circle('edit',`editDeck('${id}')`,'Edit notebook'):'')+
+ show(header(deck(id)?.name||'My vocabulary',id?()=> books():()=> home(),id?circle('edit',()=> editDeck(id),'Edit notebook'):'')+
  resourceLink(deck(id))+
- `<section class="knowledge"><div id="progress" aria-live="polite"></div><p>Check the cards you know or choose a level for each card.</p></section>
- <div class="row"><input type="search" id="query" placeholder="Search words, tags…" aria-label="Search" value="${esc(query)}" oninput="refresh()">
- <select style="width:112px" aria-label="Search field" id="scope" onchange="refresh()">${options({all:'All',term:'Word',definition:'Definition',pos:'Type',meaning:'Translation',tags:'Tag',example:'Example',origin:'Source',situation:'Situation',pattern:'Pattern'},scope)}</select></div>
- ${filterMarkup(id,values)}<div class="tabs">${Object.entries(filters).map(([k,v])=>button(v,`listWords(activeDeck,'${k}',val('query'),val('scope'),facets())`,k===f?'active':'',`aria-pressed="${k===f}"`)).join('')}</div>
- <div class="row listActions"><div id="count" role="status" class="grow muted"></div>${button('Select','toggleBatch()','link','id="batchButton"')}${button(icon('play',16,true)+' Study','studyList()','primary','id="studyList"')}</div>
+ `<section class="knowledge"><div id="progress" aria-live="polite"></div><p>Choose Mastered to mark a card as known.</p></section>
+ <div class="row"><input type="search" id="query" placeholder="Search words, tags…" aria-label="Search" value="${esc(query)}" data-input="refresh">
+ <select style="width:112px" aria-label="Search field" id="scope" data-change="refresh">${options({all:'All',term:'Word',definition:'Definition',pos:'Type',meaning:'Translation',tags:'Tag',example:'Example',origin:'Source',situation:'Situation',pattern:'Pattern'},scope)}</select></div>
+ <div class="listFilters"><div class="tabs">${['all','known','learning'].map(k=>button(filters[k],()=> changeFilter(k),k===f?'active':'',`data-filter="${k}" aria-pressed="${k===f}"`)).join('')}</div>
+ ${filterMarkup(id,values)}</div>
+ <div class="row listActions"><div id="count" role="status" class="grow muted"></div>${button('Select',()=> toggleBatch(),'link','id="batchButton"')}${button(icon('play',16,true)+' Study',()=> studyList(),'primary','id="studyList"')}</div>
  ${batchMarkup()}
  <div class="pad" id="results"></div>
- ${id?button('Import CSV','pickFile(false)','soft full')+button('Export CSV','exportData(false)','outline full')+(native?button('Share vocabulary','shareWords()','outline full'):''):''}`,'book',back)
+ ${id?button('Import CSV',()=> pickFile(false),'soft full')+button('Export CSV',()=> chooseExport(),'outline full')+(native?button('Share vocabulary',()=> shareWords(),'outline full'):''):''}`,'book',back)
  if(id)$('root').querySelector('header h1').insertAdjacentHTML('beforebegin',coverMark(deck(id).symbol,coverColor(deck(id))))
- refresh();document.querySelector('.tabs .active').scrollIntoView({block:'nearest',inline:'nearest'})
+ refresh()
+}
+function changeFilter(value){
+ currentFilter=value
+ $('groupFilter').value=value
+ for(const tab of root.querySelectorAll('[data-filter]')){
+  const active=tab.dataset.filter===value
+  tab.classList.toggle('active',active)
+  tab.setAttribute('aria-pressed',String(active))
+ }
+ refresh()
 }
 function updateProgress(){
  const all=byDeck(activeDeck)
@@ -239,77 +313,94 @@ function matches(){
 }
 function wordRow(w){
  const multi=batch&&$('batch'),id=w.id
- const check=multi?`<label class="knownCheck"><input id="pick${id}" type="checkbox" aria-label="Select ${esc(w.term)}" ${batch.has(id)?'checked':''} onchange="pickCard('${id}')"></label>`:
-  `<label class="knownCheck"><input type="checkbox" aria-label="I know ${esc(w.term)}" ${w.known?'checked':''} onchange="setKnown('${id}',this)"></label>`
+ const check=multi?`<label class="knownCheck"><input id="pick${id}" type="checkbox" aria-label="Select ${esc(w.term)}" ${batch.has(id)?'checked':''} data-change="pickCard" data-id="${id}"></label>`:
+  ''
  const tags=[w.pos?typeLabel(w.pos):'',w.topic,registers[w.register]&&w.register?registers[w.register]:''].filter(Boolean)
- const label='<span lang="'+sourceLang(w)+'">'+esc(w.term)+'</span>'+(multi||!activeDeck?'<small class="bookName">'+esc(deck(w.deck)?.name)+'</small>':'')+(tags.length?'<span class="kind">'+esc(tags.join(' · '))+'</span>':'')+'<small lang="'+glossLang(w)+'">'+esc(gloss(w))+'</small>'
- const level=multi?'':`<select class="rowLevel" aria-label="Level of ${esc(w.term)}" onchange="setKnown('${id}',this)">${options(levels,levelOf(w))}</select>`
- const buttons=multi?'':button(icon('sound',20),`speakWord('${id}')`,'muted','aria-label="Pronounce"')+button(icon('star',21,!!w.star),`favorite('${id}',this)`,w.star?'active':'muted',`aria-label="Favorite" aria-pressed="${!!w.star}"`)
- return `<div class="tile word" data-word="${id}">${check}${w.photo?`<img alt="" src="${w.photo}">`:''}<div class="grow">${button(label,multi?`pickCard('${id}')`:`editWord('${id}')`,'grow')}${linked.note(w)}${level}</div>${buttons}</div>`
+ const label='<span lang="'+sourceLang(w)+'">'+esc(w.term)+'</span><span class="rowMeta">'+(multi||!activeDeck?'<small class="bookName">'+esc(deck(w.deck)?.name)+'</small>':'')+(tags.length?'<span class="kind">'+esc(tags.join(' · '))+'</span>':'')+'</span><small lang="'+glossLang(w)+'">'+esc(gloss(w))+'</small>'
+ const level=multi?'':`<select class="rowLevel" aria-label="Level of ${esc(w.term)}${linked.shared(w)?' across notebooks':''}" data-change="setKnown" data-id="${id}">${options(levels,levelOf(w))}</select>`
+ const buttons=multi?'':button(icon('sound',20),()=> speakWord(id),'muted','aria-label="Pronounce"')+button(icon('star',21,!!w.star),el=> favorite(id,el),w.star?'active':'muted',`aria-label="Favorite" aria-pressed="${!!w.star}"`)
+ return `<div class="tile word" data-word="${id}">${check}${w.photo?`<img alt="" src="${w.photo}">`:''}<div class="grow">${button(label,multi?()=> pickCard(id):()=> editWord(id),'grow')}${linked.note(w)}${level}</div>${buttons}</div>`
 }
 let visibleRows=50
 function refresh(n=50){
  const focus=document.activeElement,owner=focus?.closest('.word')
  const selector=focus?.matches('select')?'select':focus?.matches('input')?'input':focus?.matches('[aria-label="Favorite"]')?'[aria-label="Favorite"]':null
+ const active=Object.values(facets()).filter(Boolean).length+Number(currentFilter!=='all')
+ $('filterTitle').textContent='Filters'+(active?' ('+active+')':'')+(currentFilter==='all'?'':' · '+filters[currentFilter])
  visibleRows=n;updateProgress()
  const a=matches();if(batch)batchCount(a)
  $('count').textContent=a.length===1?'1 card':a.length+' cards'
- $('results').innerHTML=a.length?a.slice(0,n).map(wordRow).join('')+(a.length>n?button('Show more',`refresh(${n+50})`,'soft full'):''):empty(val('query')?'No matches found.':currentFilter==='known'?'Check a card under All to see it here.':currentFilter==='learning'&&byDeck(activeDeck).length?'You know all the cards!':'No cards here yet. Tap + to add one.')
+ $('results').innerHTML=a.length?a.slice(0,n).map(wordRow).join('')+(a.length>n?button('Show more',()=> refresh(n+50),'soft full'):''):empty(val('query')?'No matches found.':currentFilter==='known'?'Choose Mastered under All to see a card here.':currentFilter==='learning'&&byDeck(activeDeck).length?'You know all the cards!':'No cards here yet. Tap + to add one.')
  if(owner&&selector)($('results').querySelector(`[data-word="${owner.dataset.word}"] ${selector}`)||$('query')).focus({preventScroll:true})
 }
-function favorite(id,el){
- let w=word(id);w.star=!w.star;el.setAttribute('aria-pressed',String(w.star));save();el.innerHTML=icon('star',21,w.star);el.className=w.star?'active':'muted'
- if($('results'))refresh(visibleRows)
+async function favorite(id,el){
+ const w=word(id),before=w.star
+ el.disabled=true
+ w.star=!before
+ if(!await save())w.star=before
+ el.disabled=false
+ el.setAttribute('aria-pressed',String(!!w.star))
+ el.innerHTML=icon('star',21,w.star);el.className=w.star?'active':'muted'
+ if(el.isConnected&&$('results'))refresh(visibleRows)
 }
 function senseFields(w,lang){
  const pos=typeKey(w.pos)
  const choices=Object.hasOwn(types,pos)?types:{...types,[pos]:pos}
  return `<div class="grid senseSetup">
- ${select('Term language','direction',languages,lang,'onchange="syncDirection()"')}
- ${select('Type','pos',choices,pos,'onchange="delete this.dataset.auto;filterDictionary()"')}</div>
- ${field('Word or expression','term',w.term,'onpaste="pasteTerm(event)" oninput="termChanged()"')}
- <p class="alsoIn" id="alsoIn" hidden></p><div id="suggestion"></div>${button(icon('bulb',19)+' Card assistant','assistant.open()','assistantLaunch full')}${dictionaryControls()}
+ ${select('Term language','direction',languages,lang,'data-change="syncDirection"')}
+ ${select('Type','pos',choices,pos,'data-change="type"')}</div>
+ <p class="answerHint">Add an example, definition or translation.</p>
  <div class="senseLabel"><label for="definition">Definition</label>
- <select id="definitionLang" aria-label="Definition language" onchange="syncDefinitionLang()">${options(languages,w.definitionLang||lang)}</select></div>
+ <select id="definitionLang" aria-label="Definition language" data-change="syncDefinitionLang">${options(languages,w.definitionLang||lang)}</select></div>
  <textarea rows="2" id="definition" placeholder="Optional with an example or translation.">${esc(w.definition)}</textarea>
- <label>Examples in context<textarea rows="3" id="example" aria-describedby="exampleHint" oninput="renderExampleAudio()" placeholder="One sentence per line.">${esc(w.example)}</textarea></label>
+ <label>Examples in context<textarea rows="3" id="example" aria-describedby="exampleHint" data-input="renderExampleAudio" placeholder="One sentence per line.">${esc(w.example)}</textarea></label>
  <p id="exampleHint">Leave the definition and translation blank to use an example as the answer.</p>
  <div id="exampleAudio"></div><div id="extraExamples"></div>
  <details id="translation" ${w.meaning?'open':''}><summary>Translation <small>· optional</small></summary>
  <div id="translations"></div>
- <div class="meaningLabel"><label for="meaning">Translation</label>${button(icon('clipboard',15)+' Paste','pasteMeaning()','link','aria-label="Paste translation"')}</div>
+ <div class="meaningLabel"><label for="meaning">Translation</label>${button(icon('clipboard',15)+' Paste',()=> pasteMeaning(),'link','aria-label="Paste translation"')}</div>
  <input id="meaning" value="${esc(w.meaning)}">
- <div class="row translate">${native?button('Translate',"processText()",'link'):''}${button('Google Translate',"lookup()",'link')}</div></details>`
+ <div class="row translate">${native?button('Translate',()=> processText(),'link'):''}${button('Google Translate',()=> lookup(),'link')}</div></details>
+ ${button(icon('bulb',19)+' Card assistant',()=> assistant.open(),'assistantLaunch full')}${dictionaryControls()}`
+}
+function personalDeck(){
+ return deck(activeDeck)||state.decks.find(d=>d.id===state.lastDeck&&!d.sample)||state.decks.find(d=>!d.sample)
 }
 function editWord(id='',date=day(),seed=null,kind='',onReturn=null,sequence=null){
  cardTools.start(id,sequence)
  if(!sequence)linked.rebuild()
- const preferred=deck(activeDeck)||deck(state.lastDeck)||state.decks.find(d=>!d.sample)||state.decks[0]
+ const preferred=personalDeck()
  const w=word(id)||{date,...seed,deck:seed?.pendingDeck?'':deck(seed?.deck)?.id||preferred?.id||''};photo=w.photo||''
  const back=onReturn||($('query')?listReturn():page==='calendar'?()=>activity(date):home)
  returnView=back
  reader=null
- show(header(id?'Edit card':kind==='copy'?'Duplicate card':kind==='draft'?'Finish draft':'Add card','returnView()',
- id?button(icon('cards',17)+' Duplicate','duplicateCard()','link'):button('Draft','saveDraft()','link','id="saveDraft" aria-label="Save to inbox"'))+
- '<div class="cardActions'+(id?' grid':'')+'">'+
- button('Save card',`storeWord('${id}')`,'primary','id="saveWord"')+
- (id?button('Delete card',`cardTools.remove('${id}')`,'danger'):'')+'</div>'+
- (id?cardTools.controls():readerControls())+
+ const personal=!w.deck&&!w.pendingDeck&&state.decks.some(d=>d.sample)
+ show(header(id?'Edit card':kind==='copy'?'Duplicate card':kind==='draft'?'Finish draft':'Add card',()=> cardTools.leave(),
+ id?button(icon('cards',17)+' Duplicate',()=> duplicateCard(),'link'):button('Save draft',()=> saveDraft(),'link','id="saveDraft"'))+
+ '<div class="cardActions">'+button('Save card',()=> storeWord(id),'primary','id="saveWord"')+'</div>'+
+ (id?'':readerControls())+
+ field('Word or expression','term',w.term,'data-paste="pasteTerm" data-input="termChanged"')+
+ '<p class="alsoIn" id="alsoIn" hidden></p><div id="suggestion"></div>'+
+ select('Notebook','deck',{...deckNames(),'':personal?'My words (new)':'＋ Create notebook'},w.deck,'data-change="changeDeck"')+
+ '<div id="newDeck" '+(w.deck?'hidden':'')+'>'+(personal?'<details id="personalNotebook"><summary>Rename or change cover</summary><p class="sub">Your cards stay separate from the sample.</p>':'')+
+ field('New notebook name','newName',w.pendingDeck?.name||(personal?'My words':''),'placeholder="e.g. Books" maxlength="70"')+
+ (personal?'':'<details><summary>Notebook cover</summary>')+coverField(w.pendingDeck)+'</details></div>'+
  senseFields(w,w.lang||deck(w.deck)?.lang||'en')+extraFields(w)+
- select('Notebook','deck',{...deckNames(),'':'＋ Create notebook'},w.deck,'onchange="changeDeck()"')+
- '<div id="newDeck" '+(w.deck?'hidden':'')+'>'+field('New notebook name','newName',w.pendingDeck?.name||'','placeholder="e.g. Books" maxlength="70"')+coverField(w.pendingDeck)+'</div>'+
- '<div class="grid mastery">'+select('Level','level',levels,levelOf(w),'onchange="syncLevel()"')+
- `<label class="row knownField"><input type="checkbox" id="known" onchange="syncKnown()" ${w.known?'checked':''}> I know it</label></div>`+
- button(icon('plus',17)+' Save and add another meaning',`storeWord('${id}','sense')`,'soft full','id="saveSense"')+
- (id?'':button('Save and select another',"storeWord('','reader')",'outline full','id="saveMore" hidden'))+
+ '<div class="grid mastery">'+select('Level','level',levels,levelOf(w),'data-change="syncLevel"')+
+ `<label class="row knownField"><input type="checkbox" id="known" data-change="syncKnown" ${w.known?'checked':''}> I know it</label></div>`+
+ button(icon('plus',17)+' Save and add another meaning',()=> storeWord(id,'sense'),'soft full','id="saveSense"')+
+ (id?'':button('Save and select another',()=> storeWord('','reader'),'outline full','id="saveMore" hidden'))+
 
  '<details><summary>Grammar, synonyms and notes</summary>'+savedField('Gender','gender',w.gender)+field('Synonyms','syn',w.syn)+field('Related words','related',w.related)+field('Notes','notes',w.notes)+'</details>'+
  field('Date','date',w.date,'type="date"')+`<img class="preview" id="photo" alt="Card photo" ${photo?'src="'+photo+'"':'hidden'}>
- <input type="file" id="pic" accept="image/*" hidden onchange="readPhoto(this.files[0])">
- <div class="row">${native?button('Camera',"prompt('camera','')",'outline grow'):''}${button('Gallery',"$('pic').click()",'outline grow')}${button('Remove','setPhoto()','link')}</div>`,'',returnView)
+ <input type="file" id="pic" accept="image/*" hidden data-change="readPhoto">
+ <div class="row">${native?button('Camera',()=> prompt('camera',''),'outline grow'):''}${button('Gallery',()=> $('pic').click(),'outline grow')}${button('Remove',()=> setPhoto(),'link')}</div>`+
+ (id?cardTools.controls()+button('Delete card',()=> cardTools.remove(id),'danger full'):''),'',()=>cardTools.leave())
+ if(personal)$('newName').oninput=()=>{$('deck').options[$('deck').options.length-1].textContent=(val('newName')||'Notebook')+' (new)'}
  $('term').dataset.editId=id
  $('term').dataset.initialLevel=levelOf(w)
  if(kind==='pdf')$('term').dataset.pdf='true'
+ if(kind==='pdf'||kind==='copy')$('term').dataset.unsaved='true'
  if(kind==='draft')$('term').dataset.draftId=seed.id
  if(kind==='copy')$('term').dataset.copy='true'
  refreshSavedFields()
@@ -409,7 +500,7 @@ async function storeWord(id,more=false){
  }
  if(!data.term||!data.date){$(data.term?'date':'term').focus();return toast('Enter the term and date')}
  if(!gloss(data)){$('example').focus();return toast('Add an example, definition or translation, or save a draft.')}
- if(!data.deck&&!val('newName')){$('newName').focus();return toast('Name your notebook')}
+ if(!data.deck&&!val('newName')){if($('personalNotebook'))$('personalNotebook').open=true;$('newName').focus();return toast('Name your notebook')}
  if($('saveWord').disabled)return
  if(!$('term').dataset.copy&&data.deck&&byDeck(data.deck).some(w=>w.id!==id&&senseKey(w,sourceLang(w))===senseKey(data,data.lang)))
   return toast('This card is already in the notebook')
@@ -436,7 +527,7 @@ async function storeWord(id,more=false){
   return
  }
  if(editor!==$('term'))return
- delete $('term').dataset.copy;delete $('term').dataset.draftId
+ delete $('term').dataset.copy;delete $('term').dataset.draftId;delete $('term').dataset.unsaved
  if(more==='navigate'){$('saveWord').disabled=false;return true}
  if(more)refreshSavedFields()
  if(more==='sense'){
@@ -464,6 +555,7 @@ async function storeWord(id,more=false){
    if(saved)saved.open=false
   }
   $('term').scrollIntoView({block:'center'})
+  cardTools.remember()
   toast('Saved. Add another meaning.')
   return
  }
@@ -477,20 +569,34 @@ async function storeWord(id,more=false){
  toast('Card saved')
 }
 function speakWord(id,rev=false){let w=word(id),lang=sourceLang(w);speak(rev?w.meaning:w.term,rev?opposite(lang):lang)}
+async function chooseExport(){
+ const all=byDeck(activeDeck),results=matches()
+ const choice=await chooseAction('Export CSV','Choose what to include. CSV files are unencrypted.',[
+  ['results','Export '+results.length+(results.length===1?' result':' results'),'primary',!results.length],
+  ['all','Export entire notebook ('+all.length+')','outline',!all.length],['cancel','Cancel','link']])
+ if(choice==='results'||choice==='all'){
+  const rows=choice==='results'?results:all
+  exportData(false,csv(rows.map(w=>({...w,lang:sourceLang(w)}))))
+ }
+}
 let selection=[],mode=0
 function studyList(){selection=matches();if(!selection.length)return toast('Select at least one card');setupQuiz('selection')}
 function setupQuiz(group='all'){
  const from=group==='selection'&&$('query')?listReturn():home
  returnView=from
- show(header('Study','returnView()')+
- select('Notebook','source',{'': 'All notebooks',...deckNames()},group==='selection'?activeDeck:'','onchange="changeSource()"')+
- select('What to practice','group',{...(group==='selection'?{selection:'Filtered list'}:{}),today:'Daily goal',...filters},group,'onchange="quizCount()"')+
- '<div id="amount" role="status" class="muted"></div>'+heading('Study mode')+'<div class="grid">'+
- modes.map((m,i)=>button(icon(['cards','list','sound','play','headphones','chat','letters'][i],19)+m,`chooseMode(${i})`,'quick',`id="mode${i}"`)).join('')+
- '</div><div class="pad">'+select('Question → answer','reverse',{context:'Term → answer',recall:'Answer → term',...directions},'context','onchange="quizCount()"')+'<p class="sub" id="studyHint"></p>'+
+ show(header('Study',()=> returnView())+
+ select('Notebook','source',{'': 'All notebooks',...deckNames()},group==='selection'?activeDeck:'','data-change="changeSource"')+
+ select('What to practice','group',{...(group==='selection'?{selection:'Filtered list'}:{}),today:'Daily goal',...filters},group,'data-change="quizCount"')+
+ '<div id="amount" role="status" class="muted"></div>'+heading('Study mode')+'<div class="grid modes">'+
+ modes.map((m,i)=>button(icon(['cards','list','sound','play','headphones','chat','letters'][i],19)+m,()=> chooseMode(i),'quick',`id="mode${i}"`)).join('')+
+ '</div><div class="pad">'+select('Question → answer','reverse',{context:'Term → answer',recall:'Answer → term',...directions},'context','data-change="quizCount"')+'<p class="sub" id="studyHint"></p>'+
  select('Number of cards','limit',{0:'All',5:'5 cards',10:'10 cards',20:'20 cards',50:'50 cards'},0)+
  '<label class="row"><input type="checkbox" id="random" checked> Shuffle cards</label><br><label class="row"><input type="checkbox" id="auto"> Read aloud</label></div><br>'+
- button('Start '+icon('go',18),'startQuiz()','primary full'),'cards',from)
+ button('Start '+icon('go',18),()=> startQuiz(),'primary full','id="startSession"'),'cards',from)
+ const footer=document.createElement('div')
+ footer.id='studyFooter'
+ footer.append($('startSession'))
+ nav.before(footer)
  chooseMode(mode)
 }
 function chooseMode(i){
@@ -525,6 +631,7 @@ function quizPool(){
 }
 function quizCount(){
  const n=val('group')==='all'&&!val('source')&&mode<SITUATION&&!translationMode(val('reverse'))?state.words.length:quizPool().length
+ $('startSession').disabled=!n
  $('amount').textContent=n===1?'1 card available':n+' cards available'
  $('studyHint').textContent=translationMode(val('reverse'))?'Only cards with translations. Choose Term → answer to include every card.':
   practiceHints[mode]
@@ -580,6 +687,8 @@ function info(w,showExamples=true){
 }
 function begin(a,lang,auto){quiz={a,lang,auto,i:0,wrong:[],flipped:false,paused:false};question()}
 function leaveQuiz(){
+ if(quiz.saving)return
+ if(quiz.checked&&!quiz.recorded)return confirm('This answer has not been saved. Leave without saving it?')&&home()
  if(!quiz.i||confirm('Leave the session? Your answers will be saved.'))home()
 }
 function question(){
@@ -591,22 +700,22 @@ function question(){
  let body='',under=''
  if(mode===1&&!q.flipped){
  q.choices=shuffle([answer,...distractors(w,q.lang)])
- under=q.choices.map((s,i)=>button(esc(s),`checkAnswer(${i})`,'outline full break',`id="ans${i}" lang="${backLang}"`)).join('')
+ under=q.choices.map((s,i)=>button(esc(s),()=> checkAnswer(i),'outline full break',`id="ans${i}" lang="${backLang}"`)).join('')
  }
- if(mode===2)under=field('Type what you hear','typed','','autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown="if(event.key===\'Enter\')checkAnswer()"')+button('Check','checkAnswer()','primary full')
+ if(mode===2)under=field('Type what you hear','typed','','autocomplete="off" autocapitalize="off" spellcheck="false" data-keydown="answer"')+button('Check',()=> checkAnswer(),'primary full')
  const flash=mode===0||(mode===1&&q.choices.length<2)
- if(flash)under=q.flipped?'<div class="grid">'+button(icon('close')+' Review','rate(false)','soft')+button(icon('check')+' Got it','rate(true)','primary')+'</div><p class="center pad">Swipe left to review or right for Got it.</p>':button('Show answer','flip()','primary full')
- if(mode===3)under='<div class="row">'+button(icon(q.paused?'play':'pause')+(q.paused?' Resume':' Pause'),'pausePlay()','soft grow')+button('Next','rate(null)','primary grow')+'</div>'
+ if(flash)under=q.flipped?'<div class="grid">'+button(icon('close')+' Review',()=> rate(false),'soft')+button(icon('check')+' Got it',()=> rate(true),'primary')+'</div><p class="center pad">Swipe left to review or right for Got it.</p>':button('Show answer',()=> flip(),'primary full')
+ if(mode===3)under='<div class="row">'+button(icon(q.paused?'play':'pause')+(q.paused?' Resume':' Pause'),()=> pausePlay(),'soft grow')+button('Next',()=> rate(null),'primary grow')+'</div>'
  if(mode===1&&flash)under='<p class="sub">No distinct choices for this card. Review it as a flashcard.</p>'+under
- body=`${header(modes[mode],'leaveQuiz()',button(icon('star',23,w.star),`favorite('${w.id}',this)`,w.star?'active':'muted',`aria-label="Favorite" aria-pressed="${!!w.star}"`))}
+ body=`${header(modes[mode],()=> leaveQuiz(),button(icon('star',23,w.star),el=> favorite(w.id,el),w.star?'active':'muted',`aria-label="Favorite" aria-pressed="${!!w.star}"`))}
  <div class="row sub"><small class="grow">${esc(deck(w.deck).name)}</small><b>${q.i+1} / ${q.a.length}</b></div>${track(q.i,q.a.length)}
  <div class="box center card" id="card">
  ${w.photo&&mode!==2?`<img class="preview" alt="Visual hint" src="${w.photo}">`:''}
  ${w.pos?'<span class="kind">'+esc(typeLabel(w.pos))+'</span>':''}
  ${mode===2?'<p>Listen to the term</p>':'<h1 lang="'+frontLang+'" class="'+(front.length>45?'longText':'')+'">'+esc(front)+'</h1>'}
  ${contextual?exampleBlock(w):''}
- ${circle('sound','speakSide()','Listen')}
- ${q.flipped?'<h2 lang="'+backLang+'">'+esc(answer)+'</h2>'+circle('sound','speakSide(true)','Play answer')+info(w,!contextual):''}</div><div id="answer">${under}</div>`
+ ${circle('sound',()=> speakSide(),'Listen')}
+ ${q.flipped?'<h2 lang="'+backLang+'">'+esc(answer)+'</h2>'+circle('sound',()=> speakSide(true),'Play answer')+info(w,!contextual):''}</div><div id="answer">${under}</div>`
  show(body,'',leaveQuiz)
  if(flash){
  if(!q.flipped)$('card').onclick=ev=>{if(!ev.target.closest('button,details,summary'))flip()}
@@ -624,28 +733,57 @@ function checkAnswer(i){
  if(!given)return toast('Enter your answer')
  const ok=norm(given)===norm(correct);q.checked=true
  const diff=mode===2&&!ok?Array.from(given).map((c,j)=>norm(c)===norm(Array.from(correct)[j]||'')?esc(c):'<mark class="bad">'+esc(c)+'</mark>').join(''):''
- $('answer').innerHTML=`<div class="box break ${ok?'good':'bad'}"><b>${ok?'Correct!':'Review again'}</b><div>${diff||(!ok?esc(given):'')}</div><h3>${esc(correct)}</h3>${mode===2?esc(pair.back):''}</div>${info(w,mode===2||q.lang!=='context')}${button('Continue',`rate(${ok})`,'primary full')}`
+ $('answer').innerHTML=`<div tabindex="-1" id="feedback" class="box break ${ok?'good':'bad'}"><b>${ok?'Correct!':'Review again'}</b><div>${diff||(!ok?esc(given):'')}</div><h3>${esc(correct)}</h3>${mode===2?esc(pair.back):''}</div>${info(w,mode===2||q.lang!=='context')}${button('Continue',()=> rate(ok),'primary full')}`
+ $('feedback').focus()
+ recordReview(ok)
 }
-function rate(ok){
+async function recordReview(ok){
  const q=quiz,w=q.a[q.i],date=day()
+ if(q.saving||q.recorded)return
+ q.saving=true
+ const before={...w},index=q.i,answer=$('answer')
+ if(answer)answer.querySelectorAll('button').forEach(b=>b.disabled=true)
  if(mode===PATTERN)w.patternTurn=(variantIndex(w)+1)%Math.max(1,patternSentences(w).length)
  else w.rotation=((w.rotation||0)+(mode===SHADOW?q.line:0)+1)%1000000
- if(ok===null)saveReview(w)
- if(ok!==null){
- review(w,ok,date)
- if(!ok)q.wrong.push(w)
- const event={id:w.id,date,ok}
- state.events.push(event);saveReview(w,event)
+ const event=ok===null?undefined:{id:w.id,date,ok}
+ if(event){review(w,ok,date);state.events.push(event)}
+ const saved=await saveReview(w,event)
+ if(!saved){
+  for(const key of Object.keys(w))if(!(key in before))delete w[key]
+  Object.assign(w,before)
+  if(event)state.events.splice(state.events.indexOf(event),1)
+ }else{
+  if(ok===false)q.wrong.push(w)
+  q.recorded=true
  }
- q.i++;q.variant=0;q.flipped=false;q.checked=false;question()
+ q.saving=false
+ if(answer)answer.querySelectorAll('button').forEach(b=>b.disabled=false)
+ return saved&&quiz===q&&index===q.i
 }
-function finish(){
- const q=quiz,n=q.a.length,score=n-q.wrong.length
- state.sessions.push({date:day(),n,score:mode===3?0:score,mode});save()
+async function rate(ok){
+ const q=quiz
+ if(q.saving)return
+ pauseShadow();stopSound()
+ if(!q.recorded&&!await recordReview(ok))return
+ q.i++;q.variant=0;q.flipped=false;q.checked=false;q.recorded=false;question()
+}
+async function finish(){
+ const q=quiz,n=q.a.length,score=n-q.wrong.length,screen=root.firstElementChild
+ if(q.saving)return
+ q.saving=true
+ state.sessions.push({date:day(),n,score:mode===3?0:score,mode})
+ const saved=await save()
+ q.saving=false
+ if(!saved)state.sessions.pop()
+ if(quiz!==q||screen!==root.firstElementChild)return
+ if(!saved){
+  show('<h1>Answers saved</h1><p class="sub">Could not save the session summary.</p>'+button('Retry',()=> finish(),'primary full')+button('Back home',()=> home(),'outline full'))
+  return
+ }
  show(`<div class="center">${puppy()}<h1>Session complete!</h1>
  <h2>${mode===3?cardCount(n)+' viewed':score+' of '+n+' correct'}</h2><p class="sub">${mode===3?'Auto-play does not count toward your goal.':q.wrong.length?'Milo saved your missed cards.':'Well done! Milo is proud of you.'}</p>
- ${q.wrong.length?button('Retry missed cards','begin(quiz.wrong,quiz.lang,quiz.auto)','primary full'):''}
- ${button('Another session','setupQuiz()','soft full')}${button('Back home','home()','outline full')}</div>`+q.wrong.map(w=>'<div class="box break">'+esc(w.term)+' · '+esc(gloss(w))+'</div>').join(''))
+ ${q.wrong.length?button('Retry missed cards',()=> begin(quiz.wrong,quiz.lang,quiz.auto),'primary full'):''}
+ ${button('Another session',()=> setupQuiz(),'soft full')}${button('Back home',()=> home(),'outline full')}</div>`+q.wrong.map(w=>'<div class="box break">'+esc(w.term)+' · '+esc(gloss(w))+'</div>').join(''))
 }
 function moreActivity(date,start){
  const words=state.words.filter(w=>w.date===date)
@@ -661,14 +799,24 @@ function activity(date=day()){
  const marks=new Set([...state.words,...a,...state.sessions].map(w=>w.date))
  let stat=(n,label)=>'<div class="box stat">'+n+'<small>'+label+'</small></div>'
  show(header('Activity')+'<div class="grid">'+stat(dayCount(streak()),'Current streak')+stat(a.length?Math.round(a.filter(e=>e.ok).length*100/a.length)+' %':'—','Overall accuracy')+'</div>'+
- '<div class="box"><div class="row sub">'+circle('back',`activity('${day(new Date(year,month-1,1))}')`,'Previous month')+'<b class="grow center">'+d.toLocaleDateString('en-GB',{month:'long',year:'numeric'})+'</b>'+circle('go',`activity('${day(new Date(year,month+1,1))}')`,'Next month')+'</div>'+
+ '<div class="box"><div class="row sub">'+circle('back',()=> activity(day(new Date(year,month-1,1))),'Previous month')+'<b class="grow center">'+d.toLocaleDateString('en-GB',{month:'long',year:'numeric'})+'</b>'+circle('go',()=> activity(day(new Date(year,month+1,1))),'Next month')+'</div>'+
  '<div class="cal">'+[...'MTWTFSS'].map(t=>'<small>'+t+'</small>').join('')+'<span></span>'.repeat(offset)+
- Array.from({length:total},(_,i)=>{let key=shift(day(first),i);return button(i+1,`activity('${key}')`,(key===date?'chosen ':'')+(marks.has(key)?'dot':''))}).join('')+'</div></div>'+
- heading(d.toLocaleDateString('en-GB',{day:'numeric',month:'long'}),button('Today','activity()','link'))+
+ Array.from({length:total},(_,i)=>{let key=shift(day(first),i);return button(i+1,()=> activity(key),(key===date?'chosen ':'')+(marks.has(key)?'dot':''))}).join('')+'</div></div>'+
+ heading(d.toLocaleDateString('en-GB',{day:'numeric',month:'long'}),button('Today',()=> activity(),'link'))+
  '<p class="sub">'+cardCount(new Set(b.map(e=>e.id)).size)+' studied · '+b.filter(e=>e.ok).length+' of '+b.length+' correct</p>'+
  sessions.map(s=>'<div class="box">'+modes[s.mode]+' · '+(s.mode===3?s.n+' viewed':s.score+' of '+s.n+' correct')+'</div>').join('')+
- heading('Added that day',button(icon('plus',18)+' Add',`editWord('','${date}')`,'link'))+(words.slice(0,50).map(wordRow).join('')||empty('No cards were added.'))+
- (words.length>50?button('Show more',`moreActivity('${date}',+this.dataset.start)`,'soft full','id="moreActivity" data-start="50"'):''),'calendar')
+ heading('Added that day',button(icon('plus',18)+' Add',()=> editWord('',date),'link'))+(words.slice(0,50).map(wordRow).join('')||empty('No cards were added.'))+
+ (words.length>50?button('Show more',el=> moreActivity(date,+el.dataset.start),'soft full','id="moreActivity" data-start="50"'):''),'calendar')
+}
+function applyDeviceSettings(request=false){
+ if(!native)return
+ prompt('automatic',String(state.autoUpdates!==false))
+ prompt('alarm',JSON.stringify({time:state.alarm||'',request}))
+ syncWidget()
+}
+function reminderStatus(){
+ if(!$('reminderStatus'))return
+ $('reminderStatus').textContent=prompt('reminderStatus','')||'Reminders are off.'
 }
 function settings(){
  activeDeck=''
@@ -676,36 +824,45 @@ function settings(){
  ${select('Speech speed','speed',{'0.6':'Very slow','0.8':'Slow',1:'Normal','1.2':'Fast'},state.rate)}
  ${select('Auto-play seconds per side','delay',{1:1,2:2,3:3,5:5,8:8},state.delay)}
  <label class="row"><input type="checkbox" id="dark" ${state.dark?'checked':''}> Dark mode</label><br>
- ${native?field('Daily word reminder','alarm',state.alarm||'','type="time"')+'<p class="sub">Clear the time to disable reminders. Save again after restarting your phone.</p>':''}
- ${button('Save settings','saveSettings()','primary full')}</div>
+ ${native?field('Daily reminder','alarm',state.alarm||'','type="time"')+
+ '<p class="sub" id="reminderStatus" role="status"></p><p class="sub">Clear the time to turn reminders off. Android may deliver them later to save battery.</p>'+
+ '<label class="choiceRow"><input type="checkbox" id="previews" '+(state.previews?'checked':'')+'>Show words and answers in reminders and the home screen widget</label>'+
+ '<p class="sub">People nearby may see these previews. Leave off for a private reminder.</p>':''}
+ <label class="choiceRow"><input type="checkbox" id="autoUpdates" ${state.autoUpdates===false?'':'checked'}>Automatically check for updates</label>
+ <p class="sub">Checks GitHub on launch and when returning after a minute. Only request metadata is sent. Turn off for manual checks.</p>
+ ${button('Save settings',()=> saveSettings(),'primary full','id="saveSettings"')}</div>
  ${heading('App updates')}
  <section id="updateSettings" class="box"></section>
  ${heading('Data and backups')}
- <p class="sub">Your data stays on this device. A full JSON backup includes notebooks, drafts, photos, settings and progress.</p>
- ${button('Export full backup','exportData(true)','outline full')}${button('Restore backup','pickFile(true)','outline full')}
- ${hasSnapshot?'<p class="sub">A local backup was made before the last update. Export it to keep a copy outside the app.</p>'+button('Export pre-update backup','exportPrevious()','outline full'):''}
+ <p class="sub">Your library is stored locally. JSON backups are unencrypted and include notebooks, photos, drafts, settings and progress. Store them privately. Copy books separately. Restore accepts up to 64 MB.</p>
+ ${button('Export full backup',()=> exportData(true),'outline full')}${button('Restore backup',()=> pickFile(true),'outline full')}
+ ${hasSnapshot?'<p class="sub">A local backup was made before the last update. Export it to keep a copy outside the app.</p>'+button('Export pre-update backup',()=> exportPrevious(),'outline full'):''}
  ${heading('Import vocabulary')}
- ${button('Import CSV files','imports.picker()','primary full')}
+ ${button('Import CSV files',()=> imports.picker(),'primary full')}
  <p class="sub">Create one notebook per filename. Select several files at once, or import into an existing notebook below.</p>
- <p class="sub">Use a UTF-8 CSV with term and definition, or term and meaning for translations. Commas, semicolons and tabs are supported.</p>
- ${state.decks.length?select('Destination notebook','target',deckNames(),state.decks[0].id):button('Create notebook','editDeck()','outline full')}
- ${state.decks.length?button('Import CSV','pickFile(false)','soft full'):''}
+ <p class="sub">Use UTF-8 CSV up to 10 MB with term and at least one of example, definition or meaning. Commas, semicolons and tabs are supported.</p>
+ ${state.decks.length?select('Destination notebook','target',deckNames(),state.decks[0].id):button('Create notebook',()=> editDeck(),'outline full')}
+ ${state.decks.length?button('Import CSV',()=> pickFile(false),'soft full'):''}
  <p class="center pad">VocPuppy · ${APP_RELEASE} · With Milo</p>`,'',home)
- updates.render()
+ reminderStatus();updates.render()
 }
-function saveSettings(){
- let goal=Number(val('goal'));if(!Number.isInteger(goal)||goal<1||goal>999)return toast('Choose a goal between 1 and 999')
- Object.assign(state,{goal,rate:+val('speed'),delay:+val('delay'),dark:$('dark').checked})
- if(native){
- state.alarm=val('alarm')
-
- let ms=0;if(state.alarm){const now=new Date(),alarm=new Date(day()+'T'+state.alarm);if(alarm<=now)alarm.setDate(alarm.getDate()+1);ms=alarm.getTime()}
- prompt('alarm',String(ms))
- }
- save();home();toast('Settings saved')
+async function saveSettings(){
+ const goal=Number(val('goal'))
+ if(!Number.isInteger(goal)||goal<1||goal>999)return toast('Choose a goal between 1 and 999')
+ const submit=$('saveSettings')
+ if(submit.disabled)return
+ submit.disabled=true
+ const previous=state
+ state={...state,goal,rate:+val('speed'),delay:+val('delay'),dark:$('dark').checked,autoUpdates:$('autoUpdates').checked}
+ if(native)Object.assign(state,{alarm:val('alarm'),previews:$('previews').checked})
+ if(!await save()){state=previous;submit.disabled=false;return}
+ applyDeviceSettings(true)
+ if(submit.isConnected){home();toast('Settings saved')}
 }
 function exportData(full,original,prefix=''){
- const text=original??(full?JSON.stringify(state):csv(byDeck(activeDeck).map(w=>({...w,lang:sourceLang(w)})))),name='VocPuppy-'+prefix+day()+(full?'.json':'.csv')
+ if(!full&&original===undefined)return chooseExport()
+ const text=original??JSON.stringify(state),name='VocPuppy-'+prefix+day()+(full?'.json':'.csv')
+ if(full&&new Blob([text]).size>64*1024*1024&&!confirm('This backup exceeds the 64 MB restore limit. Keep the file for recovery and reduce photo sizes before moving your library. Export anyway?'))return
  if(native){
  prompt('file',name)
  for(let i=0;i<text.length;i+=120000)prompt('chunk',text.slice(i,i+120000))
@@ -718,17 +875,27 @@ function pickFile(full){
  input.onchange=async()=>{
  if(!input.files.length)return
  try{
- const text=await input.files[0].text()
+ const text=await imports.readFile(input.files[0],full)
+ if(text===null)return
  if(full){
- const obj=restore(text)
- if(JSON.parse(text).version===1&&!confirm('Import English and Spanish cards? Original collections and other languages will be skipped.'))return
- if(!confirm('Replace current data with '+cardCount(obj.words.length)+' from the backup?'))return
+ const parsed=JSON.parse(text),obj=restore(text,parsed)
+ if(parsed.version===1&&!confirm('Import English and Spanish cards? Original collections and other languages will be skipped.'))return
+ const counts=x=>x.decks.length+' notebooks · '+cardCount(x.words.length)+' · '+x.inbox.length+' drafts'
+ const action=await chooseAction('Replace your library?',
+  'Current — '+counts(state)+'\nBackup — '+counts(obj)+'\n\nBooks stay on this device. Word previews will be off. '+(obj.alarm?'Reminder time will change to '+obj.alarm+'.':'Reminders will be off.'),
+  [['cancel','Cancel'],['backup','Back up first','soft'],['restore','Replace library','danger']])
+ if(action==='backup'){exportData(true);return}
+ if(action!=='restore')return
+ obj.previews=false
+ obj.autoUpdates=state.autoUpdates!==false
  const previous=state;state=obj;updateSampleText(state);linked.reconcile()
  if(await save()===false){state=previous;linked.rebuild();return}
- home();toast('Backup restored')
+ applyDeviceSettings();home();toast('Backup restored')
  }else{
  let id=activeDeck||val('target'),a=parseCsv(text)
  if(a.some(w=>w.lang&&!Object.hasOwn(languages,w.lang)))throw Error('Use en or es in the lang column')
+ if(await chooseAction('Import CSV?',cardCount(a.length)+' to check for duplicates in '+deck(id).name+'.',[
+  ['cancel','Cancel'],['import','Import cards','primary']])!=='import')return
  const key=w=>senseKey(w,w.lang||deck(id).lang)
  const known=new Set(byDeck(id).map(key))
  let n=0
@@ -736,8 +903,53 @@ function pickFile(full){
  if(!await linked.persist()){state.words.splice(state.words.length-n,n);linked.rebuild();return}
  listWords(id);toast(cardCount(n)+' imported')
  }
- }catch(e){toast(full?'Invalid backup':e.message)}
+ }catch(e){toast(e.publicMessage||(full?'Invalid backup':e.message))}
  }
  input.click()
 }
+// The same controls can be re-rendered without losing their input behavior.
+const controls={
+ refresh:()=>refresh(),termChanged,renderExampleAudio,previewPattern,showLessons,
+ syncDirection,syncDefinitionLang,syncKnown,syncLevel,changeDeck,changeBookLink,
+ changeSource,quizCount,changeShadowSettings,batchOptions,chooseSaved,
+ type:el=>{delete el.dataset.auto;filterDictionary()},
+ changeFilter:el=>changeFilter(el.value),assistant:()=>assistant.preview(),
+ setKnown:el=>setKnown(el.dataset.id,el),pickCard:el=>pickCard(el.dataset.id),
+ readPhoto:el=>readPhoto(el.files[0]),
+ shelf:el=>{pdfBooks.importFiles([...el.files]);el.value=''},
+ bookFile:el=>{
+  if(el.files.length>1)pdfBooks.importFiles([...el.files])
+  else readBook(el.files[0])
+  el.value=''
+ }
+}
+for(const type of ['change','input'])document.addEventListener(type,event=>{
+ const el=event.target,key=el.dataset?.[type]
+ if(Object.hasOwn(controls,key))controls[key](el)
+})
+document.addEventListener('click',event=>{
+ const book=event.target.closest('[data-click="book"]')
+ if(book)pdfBooks.open(book.closest('article').dataset.id)
+})
+document.addEventListener('paste',event=>{if(event.target.dataset?.paste)pasteTerm(event)},true)
+document.addEventListener('keydown',event=>{
+ if(event.target.dataset?.keydown==='answer'&&event.key==='Enter'&&!event.isComposing){event.preventDefault();checkAnswer()}
+})
+document.addEventListener('submit',event=>{
+ event.preventDefault()
+ if(event.target.dataset.submit==='page')pdfBooks.jump()
+ else if(event.target.dataset.submit==='findPassage')findPassage()
+})
+// Android WebView scales glyphs without changing the layout viewport.
+const textProbe=document.createElement('span')
+textProbe.className='textProbe';textProbe.textContent='M';textProbe.setAttribute('aria-hidden','true')
+document.body.append(textProbe)
+function adaptText(){
+ const factor=textProbe.getBoundingClientRect().height/16
+ document.body.classList.toggle('largeText',factor>1.18)
+ document.body.classList.toggle('veryLarge',factor>1.65||factor>1.18&&innerWidth<370)
+}
+new ResizeObserver(adaptText).observe(textProbe)
+window.addEventListener('resize',adaptText)
+adaptText()
 boot()

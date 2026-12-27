@@ -4,7 +4,7 @@ const splitTags=s=>(s||'').split(',').map(t=>t.trim()).filter(Boolean)
 function savedField(label,key,value='',placeholder='',property=key){
  return `<div class="savedField"><label for="${key}">${label}</label>
  <div><input id="${key}" value="${esc(value)}" placeholder="${esc(placeholder)}">
- <select id="${key}Choices" data-property="${property}" aria-label="Choose saved ${label.toLowerCase()}" onchange="chooseSaved(this)" hidden></select></div></div>`
+ <select id="${key}Choices" data-property="${property}" aria-label="Choose saved ${label.toLowerCase()}" data-change="chooseSaved" hidden></select></div></div>`
 }
 function refreshSavedFields(){
  for(const picker of root.querySelectorAll('select[data-property]')){
@@ -35,7 +35,7 @@ function chooseSaved(picker){
 }
 function notebookResource(d){
  return `<div id="bookLink" ${d.bookId?'':'hidden'}>
- ${select('Link a library book','deckBook',{'':'No library book',...(d.bookId?{[d.bookId]:d.origin}:{})},d.bookId,'onchange="changeBookLink()"')}
+ ${select('Link a library book','deckBook',{'':'No library book',...(d.bookId?{[d.bookId]:d.origin}:{})},d.bookId,'data-change="changeBookLink"')}
  </div><div id="customSource" ${d.bookId?'hidden':''}>
  ${savedField('Resource or book','deckOrigin',d.bookId?'':d.origin,'Title, article or URL','origin')}</div>
  <p class="sub">New cards start with this source. You can change it on each card.</p>`
@@ -53,7 +53,7 @@ function changeBookLink(){$('customSource').hidden=!!val('deckBook')}
 function resourceLink(d){
  if(!d?.origin)return ''
  if(!d.bookId)return '<p class="sub break">Source · '+esc(d.origin)+'</p>'
- return button(icon('book',18)+' Open '+esc(d.origin),'pdfBooks.open(deck(activeDeck).bookId)','soft full break')
+ return button(icon('book',18)+' Open '+esc(d.origin),()=> pdfBooks.open(deck(activeDeck).bookId),'soft full break')
 }
 function defaultSource(d){
  const input=$('origin')
@@ -73,20 +73,20 @@ function extraFields(w){
  ${situationTools()}
  <p>Leave blank to use the examples or the term as your model answer.</p></details>
  <details class="fold" id="patternFields" ${w.pattern||w.variants?'open':''}><summary>Sentence pattern</summary>
- ${field('Sentence with one blank ___','pattern',w.pattern,'oninput="previewPattern()" placeholder="Would you mind ___?"')}
- <label>Variations · one per line<textarea rows="3" id="variants" oninput="previewPattern()" placeholder="opening the window&#10;helping me">${esc(w.variants)}</textarea></label>
+ ${field('Sentence with one blank ___','pattern',w.pattern,'data-input="previewPattern" placeholder="Would you mind ___?"')}
+ <label>Variations · one per line<textarea rows="3" id="variants" data-input="previewPattern" placeholder="opening the window&#10;helping me">${esc(w.variants)}</textarea></label>
  <p>For an optional hint, try “Let in fresh air → opening the window”. You can also enter just the missing words.</p>
  <div id="patternPreview"></div></details>`
 }
 function renderExampleAudio(){
  if(!$('exampleAudio'))return
- $('exampleAudio').innerHTML=lines(val('example')).map((_,i)=>button(icon('sound',16)+' Example '+(i+1),'playEditorExample('+i+')','link')).join('')
+ $('exampleAudio').innerHTML=lines(val('example')).map((_,i)=>button(icon('sound',16)+' Example '+(i+1),()=> playEditorExample(i),'link')).join('')
 }
 function playEditorExample(i){speak(lines(val('example'))[i],val('direction'))}
 function previewPattern(){
  const data={pattern:val('pattern'),variants:val('variants')}
  $('patternPreview').innerHTML=validPractice(data)?patternSentences(data).map((text,i)=>
-  button(icon('sound',17)+esc(text),'playPattern('+i+')','examplePreview')).join(''):'<p>Use ___ for the blank and add one variation per line.</p>'
+  button(icon('sound',17)+esc(text),()=> playPattern(i),'examplePreview')).join(''):'<p>Use ___ for the blank and add one variation per line.</p>'
 }
 function playPattern(i){speak(patternSentences({pattern:val('pattern'),variants:val('variants')})[i],val('direction'))}
 function editorData(){
@@ -109,14 +109,14 @@ function duplicateCard(){
  toast('Edit and save this separate copy.')
 }
 function inboxButton(){
- return button(icon('clipboard',17)+' Inbox · '+state.inbox.length,'inboxView()','link','aria-label="Inbox"')
+ return button(icon('clipboard',17)+' Inbox · '+state.inbox.length,()=> inboxView(),'link')
 }
 function inboxView(){
- show(header('Inbox','home()',circle('plus','newDraft()','New draft'))+
+ show(header('Inbox',()=> home(),circle('plus',()=> newDraft(),'New draft'))+
  '<p class="sub">Save vocabulary to finish later. Only completed cards appear in review.</p>'+
- (state.inbox.map(d=>'<div class="tile draft">'+button(esc(d.term)+'<small>'+esc(d.origin||d.example||d.date)+'</small>',"openDraft('"+d.id+"')",'grow break')+
- button(icon('close',18),"discardDraft('"+d.id+"')",'muted','aria-label="Delete draft"')+'</div>').join('')||empty('No drafts yet.'))+
- button('Add draft','newDraft()','soft full'),'book',home)
+ (state.inbox.map(d=>'<div class="tile draft">'+button(esc(d.term)+'<small>'+esc(d.origin||d.example||d.date)+'</small>',()=> openDraft(d.id),'grow break')+
+ button(icon('close',18),()=> discardDraft(d.id),'muted','aria-label="Delete draft"')+'</div>').join('')||empty('No drafts yet.'))+
+ button('Add draft',()=> newDraft(),'soft full'),'book',home)
 }
 function newDraft(){editWord();returnView=inboxView}
 function openDraft(id){
@@ -132,9 +132,10 @@ async function discardDraft(id){
  if(await save()===false)state.inbox=previous
  inboxView()
 }
-async function saveDraft(){
+async function saveDraft(leaving=false){
  const data=editorData(),submit=$('saveDraft')
- if(!data.term)return toast('Select or enter a word or sentence')
+ if(!data.term&&photo)data.term='Untitled photo'
+ if(!data.term){$('term').focus();return toast('Select or enter a word or sentence')}
  if(submit.disabled||$('saveWord').disabled)return
  if(!data.deck)data.pendingDeck={name:val('newName'),...chosenCover()}
  const id=$('term').dataset.draftId||uid(),previous=state.inbox
@@ -144,6 +145,7 @@ async function saveDraft(){
  submit.disabled=false
  if(ok===false){state.inbox=previous;if($('saveWord'))$('saveWord').disabled=false;return}
  if(submit!==$('saveDraft'))return
+ if(leaving)return true
  if(reader){
   $('saveWord').disabled=false
   delete $('term').dataset.draftId
@@ -155,6 +157,7 @@ async function saveDraft(){
 function resetAfterReading(){
  for(const key of ['pos','syn','related','gender','notes','tags','definition','meaning'])$(key).value=''
  setPhoto();resetRange();resetPracticeFields()
+ cardTools.remember()
  $('reader').scrollIntoView({block:'start'})
 }
 
@@ -164,15 +167,16 @@ function filterMarkup(id,values={}){
  const group=byDeck(id)
  const pos=Object.fromEntries([...new Set(group.map(w=>typeKey(w.pos)).filter(Boolean))].map(k=>[k,typeLabel(k)]))
  const topics=Object.fromEntries([...new Set(group.map(w=>w.topic).filter(Boolean))].sort().map(k=>[k,k]))
- const picker=(label,key,opts)=>select(label,key,{'':'All',...opts},values[key]||'','onchange="refresh()"')
+ const picker=(label,key,opts)=>select(label,key,{'':'All',...opts},values[key]||'','data-change="refresh"')
  const {['']:unassigned,...styles}=registers
- return '<details class="fold filterBox" id="facets" '+(Object.values(values).some(Boolean)?'open':'')+'><summary>Filter by type, topic, register or level</summary><div class="grid">'+
+ return '<details class="fold filterBox" id="facets" '+(Object.values(values).some(Boolean)?'open':'')+'><summary id="filterTitle">Filters</summary>'+
+ select('Card group','groupFilter',filters,currentFilter,'data-change="changeFilter"')+'<div class="grid">'+
  picker('Type','filterPos',pos)+picker('Topic','filterTopic',topics)+picker('Register','filterReg',styles)+picker('Level','filterLevel',levels)+
- '</div>'+button('Clear filters','clearFacets()','link')+'</details>'
+ '</div>'+button('Clear filters',()=> clearFacets(),'link')+'</details>'
 }
 const facetIds=['filterPos','filterTopic','filterReg','filterLevel']
 function facets(){return $('facets')?Object.fromEntries(facetIds.map(k=>[k,val(k)])):{}}
-function clearFacets(){for(const key of facetIds)$(key).value='';refresh()}
+function clearFacets(){for(const key of facetIds)$(key).value='';$('query').value='';$('scope').value='all';changeFilter('all')}
 function listReturn(){
  const args=[activeDeck,currentFilter,val('query'),val('scope'),facets()]
  const n=visibleRows,y=root.scrollTop
@@ -180,13 +184,13 @@ function listReturn(){
 }
 function batchMarkup(){
  return `<section class="box batch" id="batch" hidden>
- ${select('Select from','batchSource',{'':'All notebooks',...deckNames()},activeDeck,'onchange="refresh()"')}
- <div class="row"><b id="batchCount" role="status" class="grow"></b>${button('Select all','selectMatches()','link','id="allMatches"')}</div>
- ${select('Action','bulkAction',{known:'Mark as known',level:'Change level',move:'Move to notebook',tag:'Add tags'},'known','onchange="batchOptions()"')}
+ ${select('Select from','batchSource',{'':'All notebooks',...deckNames()},activeDeck,'data-change="refresh"')}
+ <div class="row"><b id="batchCount" role="status" class="grow"></b>${button('Select all',()=> selectMatches(),'link','id="allMatches"')}</div>
+ ${select('Action','bulkAction',{known:'Mark as known',level:'Change level',move:'Move to notebook',tag:'Add tags'},'known','data-change="batchOptions"')}
  <div id="batchExtra"></div>
- ${button('Move or copy to notebooks','cardTools.organize(new Set(batch))','soft full','id="batchOrganize"')}
- <div class="grid batchTools">${button('AI assistant','assistant.openBatch(batch)','soft','id="batchAI"')}${button('Delete selected','cardTools.remove(batch)','danger','id="batchDelete"')}</div>
- <div class="grid">${button('Cancel','toggleBatch()','outline')}${button('Apply','applyBatch()','soft','id="bulkApply"')}</div></section>`
+ ${button('Move or copy to notebooks',()=> cardTools.organize(new Set(batch)),'soft full','id="batchOrganize"')}
+ <div class="grid batchTools">${button('AI assistant',()=> assistant.openBatch(batch),'soft','id="batchAI"')}${button('Delete selected',()=> cardTools.remove(batch),'danger','id="batchDelete"')}</div>
+ <div class="grid">${button('Cancel',()=> toggleBatch(),'outline')}${button('Apply',()=> applyBatch(),'soft','id="bulkApply"')}</div></section>`
 }
 function toggleBatch(){
  batch=batch?null:new Set()
