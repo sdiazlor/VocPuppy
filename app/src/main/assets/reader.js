@@ -5,13 +5,13 @@ function readerControls(){
  return `<div class="grid sources">
  ${button(icon('clipboard',19)+' Paste text',()=> pasteText(),'soft')}
  ${button(icon('book',19)+' Open book',()=> $('bookFile').click(),'outline')}</div>
- <input id="bookFile" type="file" multiple accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf" hidden data-change="bookFile">
- <div id="reader" hidden></div>`
+ <input id="bookFile" type="file" multiple accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf" hidden data-change="bookFile">`
 }
 function openReader(){
  const panel=$('reader')
  $('saveMore').hidden=true
  panel.hidden=false
+ panel.scrollIntoView({block:'start'})
  panel.innerHTML=`<label>Book text or excerpt<textarea id="passage" rows="4" placeholder="Paste an excerpt here…">${esc(reader?.text||'')}</textarea></label>
  ${button('Select words',()=> loadText(val('passage')),'soft full')}
  <p class="sub">You can also select a passage in your reader and share it with VocPuppy.</p>`
@@ -80,6 +80,7 @@ function loadText(raw,auto=true){
  reader={text,starts,page:0,anchor:null}
  const panel=$('reader')
  panel.hidden=false
+ panel.scrollIntoView({block:'start'})
  renderPassage(text,starts,auto)
 }
 function passageStarts(text){

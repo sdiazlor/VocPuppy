@@ -28,7 +28,7 @@ const linked=(()=>{
  function note(w){
   if(!shared(w))return ''
   const g=index.get(w.id)
-  return '<small class="alsoIn">Level shared · '+esc(activeDeck?'Also in '+names(g,w.deck):names(g))+'</small>'
+  return '<small class="alsoIn">Level shared · '+esc(names(g))+'</small>'
  }
  // Resolve old conflicts and newly imported copies to the highest existing level.
  // An explicit choice, including a downgrade, always takes precedence.

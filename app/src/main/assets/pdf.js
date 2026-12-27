@@ -87,14 +87,20 @@ const pdfBooks=(()=>{
   if(!db||!box)return
   try{
    const all=await ordered()
-   if(box.isConnected&&all.length)box.querySelector('small').textContent=count(all.length)+' · '+progress(all[0])+' in '+title(all[0])
+   if(!box.isConnected||!all.length)return
+   const book=all[0]
+   box.querySelector('.grow').innerHTML='Book library<small>'+count(all.length)+'</small>'
+   if(book.last){
+    $('homeNext').innerHTML=button(icon('book',22)+'<span class="grow">'+esc(title(book))+
+     '<small>'+progress(book)+'</small></span><span class="link">Resume</span>',()=>open(book.id),'homeRow','id="resumeBook"')
+   }
   }catch{}
  }
  function library(){
-  show(header('Book library',()=> home(),button(icon('plus',18)+' Add books',()=> $('pdfFile').click(),'primary','id="pdfAdd"'))+
+  show(header('Book library',()=> home(),button(icon('plus',18)+' Add books',()=> $('pdfFile').click(),'primary','id="pdfAdd" hidden'))+
    '<input id="pdfFile" hidden type="file" multiple accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain" data-change="shelf">'+
    '<div id="pdfShelf" aria-live="polite"></div>'+
-   '<p class="pdfNote">Select one or more PDF, EPUB or TXT files. Books and reading positions stay on this device, separate from vocabulary backups.</p>','home')
+   '<p class="pdfNote">Add PDF, EPUB or TXT files. Books and reading positions stay on this device, separate from vocabulary backups.</p>','home')
   refreshShelf()
  }
  async function refreshShelf(){
@@ -103,10 +109,12 @@ const pdfBooks=(()=>{
   try{
    const all=await ordered()
    if(!shelf.isConnected)return
+   $('pdfAdd').hidden=!all.length
+   $('pdfAdd').disabled=false
    if(!all.length){
-    shelf.innerHTML=`<section class="pdfEmpty"><span class="stamp">${icon('document',32)}</span>
-     <h2>Your reading shelf</h2><p>Add books to read offline. Pick up where you left off or turn a phrase into a card.</p>
-     ${button('Choose books',()=> $('pdfFile').click(),'primary')}</section>`
+    shelf.innerHTML=`<section class="pdfEmpty">
+     <h2>Read and collect words</h2><p>Save a word and its sentence as you read, then pick up where you left off.</p>
+     ${button('Add books',()=> $('pdfFile').click(),'primary')}</section>`
     return
    }
    shelf.innerHTML=(all.length>3?'<input id="pdfFilter" type="search" aria-label="Find a book" placeholder="Find a book">':'')+
@@ -370,12 +378,17 @@ const pdfBooks=(()=>{
   if(!s)return
   flush()
   current=null
-  document.body.append($('toast'))
+  if($('editorFooter'))$('editorFooter').before($('toast'))
+  else document.body.append($('toast'))
   s.dialog.close();s.dialog.remove()
   for(const task of s.jobs)task.cancel()
   if(s.task)s.task.destroy().catch(()=>{}).finally(()=>releaseWorker(s.worker))
   else releaseWorker(s.worker)
   refreshShelf()
+  if($('pdfHome')){
+   if(s.savedCard)home()
+   else summary()
+  }
   if($('query'))refresh(visibleRows)
  }
  function controls(s){
@@ -679,7 +692,7 @@ const pdfBooks=(()=>{
  }
  function expandQuick(){
   const data=quickData(),id=current.meta.id
-  const back=$('query')?listReturn():library
+  const back=$('query')?listReturn():$('pdfHome')?home:library
   close()
   editWord('',day(),data,'pdf',()=>{back();open(id)})
  }
@@ -724,7 +737,7 @@ const pdfBooks=(()=>{
   if(!ok){if(created)state.decks.pop();state[target]=previous;state.lastDeck=last;linked.rebuild()}
   if(s!==current)return
   $('quickCard').inert=false
-  if(ok){hideQuick(true);toast(draft?'Saved to inbox':'Card saved');return true}
+  if(ok){s.savedCard=true;hideQuick(true);toast(draft?'Saved to inbox':'Card saved');return true}
  }
 
  async function renderPage(s,page,text){
