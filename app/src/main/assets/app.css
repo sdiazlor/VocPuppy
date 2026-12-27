@@ -535,4 +535,6 @@ main:has(#saveWord){scroll-padding-top:80px}
 .chatItem small{color:var(--link);font-weight:600}
 .chatItem em{color:var(--muted);margin-top:4px}
 #chatSelection{margin-top:12px}
-#agentSetup .row{flex-wrap:wrap}
+#agentSetup .agentTerm{margin-bottom:14px}
+#agentSetup .choiceRow{align-items:flex-start}
+#agentSetup .choiceRow input{flex-shrink:0;margin-top:3px}

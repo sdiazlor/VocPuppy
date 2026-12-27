@@ -33,8 +33,10 @@ final class AssistantKeys {
         JSONObject data = new JSONObject(request);
         String action = data.getString("action");
         if ("current".equals(action)) return prefs.getString("current", "");
+        if ("clearCurrent".equals(action)) return prefs.edit().remove("current").commit() ? "ok" : null;
         String provider = data.getString("provider");
-        if (!"router".equals(provider) && !"gemini".equals(provider)) throw new IllegalArgumentException();
+        if (!"router".equals(provider) && !"gemini".equals(provider) &&
+            !"gpt".equals(provider) && !"claude".equals(provider)) throw new IllegalArgumentException();
         if ("has".equals(action)) return prefs.contains(provider) ? "yes" : "";
         if ("remove".equals(action)) {
             SharedPreferences.Editor edit = prefs.edit().remove(provider);

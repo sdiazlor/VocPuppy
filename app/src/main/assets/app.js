@@ -821,7 +821,8 @@ function reminderStatus(){
 }
 function settings(){
  activeDeck=''
- show(header('Settings')+`<div class="box">${field('Daily card goal','goal',state.goal,'type="number" min="1" max="999"')}
+ show(header('Settings')+`<div id="aiSettingsTile">${tile('bulb',3,'AI providers',aiService.summary(),()=>assistant.settingsDialog())}</div>
+ <div class="box">${field('Daily card goal','goal',state.goal,'type="number" min="1" max="999"')}
  ${select('Speech speed','speed',{'0.6':'Very slow','0.8':'Slow',1:'Normal','1.2':'Fast'},state.rate)}
  ${select('Auto-play seconds per side','delay',{1:1,2:2,3:3,5:5,8:8},state.delay)}
  <label class="row"><input type="checkbox" id="dark" ${state.dark?'checked':''}> Dark mode</label><br>
@@ -832,7 +833,6 @@ function settings(){
  <label class="choiceRow"><input type="checkbox" id="autoUpdates" ${state.autoUpdates===false?'':'checked'}>Automatically check for updates</label>
  <p class="sub">Checks GitHub on launch and when returning after a minute. Only request metadata is sent. Turn off for manual checks.</p>
  ${button('Save settings',()=> saveSettings(),'primary full','id="saveSettings"')}</div>
- ${tile('bulb',3,'AI connection','OpenRouter Free, Gemini or a custom service',()=>assistant.settingsDialog())}
  ${heading('App updates')}
  <section id="updateSettings" class="box"></section>
  ${heading('Data and backups')}

@@ -4,7 +4,11 @@ VocPuppy is a personal Android project for learning English and Spanish through 
 
 Both themes use blue (#5AA9E6), sky blue (#7FC8F8), smoke white (#F9F9F9), yellow (#FFE45E) and pink (#FF6392). Darker shades keep text readable. Change the theme in **Settings → Dark mode**. Saved notebook colors are preserved.
 
-## Version 0.12.0
+## Version 0.13.0
+
+**Settings → AI providers** is the only place to manage connections. Ask Puppy, the card editor and bulk completion share one provider. GPT and Claude join OpenRouter Free and Gemini.
+
+### Version 0.12.0
 
 **Ask Puppy** on Home finds expressions and turns selected results into cards. The card editor and notebook selection tools can now request suggestions directly from the same provider. See [AI setup](#ai-setup).
 
@@ -58,13 +62,15 @@ Open **Home → Grammar**. Search titles, structures and examples or narrow the 
 
 ## AI setup
 
-Open **Settings → AI connection** or expand the connection panel inside an assistant, choose a service and enter your personal API key. Check any eligibility or billing notice and tap **Use provider**. This selects the provider without sending a test request. VocPuppy never switches services automatically.
+Open **Settings → AI providers**, choose a service and enter your personal API key. Check any eligibility or billing notice and tap **Save and use provider**. This selects the provider without sending a test request. VocPuppy never switches services automatically.
 
 - **OpenRouter Free** is the default. Create a key at [OpenRouter](https://openrouter.ai/keys). The [free router](https://openrouter.ai/docs/guides/routing/routers/free-router) selects a free model for each request. Responses can vary and free capacity can run out. OpenRouter and its selected provider process the content you send.
+- **GPT** uses [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini) with an [OpenAI API key](https://platform.openai.com/api-keys). API charges are separate from ChatGPT subscriptions.
+- **Claude** uses [Claude Haiku 5.5](https://platform.claude.com/docs/en/models/overview) with an [Anthropic API key](https://platform.claude.com/settings/keys). Paid API usage is separate from Claude subscriptions.
 - **Gemini Free** uses Gemini 3.1 Flash-Lite. The endpoint accepts both free and paid projects. VocPuppy cannot check billing status. Only use an eligible project with billing disabled and confirm this in the app. Review [Google’s terms](https://ai.google.dev/gemini-api/terms) and [pricing](https://ai.google.dev/gemini-api/docs/pricing). Google restricts API use to adult developers for professional or business purposes and requires paid services for apps offered to users in the EEA, UK or Switzerland. For personal vocabulary study in Spain, choose OpenRouter.
 - **Custom HTTPS service** accepts a chat completions URL, model and optional bearer token. Use a trusted service that permits requests from a local origin. Its prices and privacy terms apply.
 
-Android can remember each named provider’s key separately using Android Keystore encryption. Select a saved provider and leave the key field blank to reuse its key. Choose **Disconnect** to remove that provider’s key. Gemini requires eligibility confirmation after a restart. Browser keys, custom connections and unsaved Android keys last until reload. Keys and chat history are excluded from vocabulary backups. Never share a key in a question.
+Android can remember each named provider’s key separately using Android Keystore encryption. Select a saved provider and leave the key field blank to reuse its key. Choose **Disconnect and forget key** to remove that provider’s key. Gemini requires eligibility confirmation after a restart. Choosing a session-only provider clears the startup selection so a previously selected paid provider cannot resume automatically. Browser keys, custom connections and unsaved Android keys last until reload. Keys and chat history are excluded from vocabulary backups. Never share a key in a question.
 
 ### Find and save expressions
 
@@ -163,6 +169,8 @@ node tests/pdf.cjs
 node tests/imports.cjs
 node tests/quality.cjs
 node tests/card-management.cjs
+node tests/ai.cjs
+node tests/upgrade.cjs dist/VocPuppy-0.12.0.html
 node tests/upgrade.cjs dist/VocPuppy-0.11.4.html
 node tests/examples.cjs
 node tests/scroll.cjs

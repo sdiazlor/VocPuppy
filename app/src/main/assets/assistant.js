@@ -80,7 +80,7 @@ function open(){
  <label>Context (optional)<textarea id="agentContext" rows="2" placeholder="Add a sentence to clarify the meaning.">${esc(lines(val('example'))[0]||'')}</textarea></label>
  <p>Only this term, its language and the context above go into the prompt.</p>
  ${aiService.controls('Generate card')}
- <details id="agentManual"><summary>Use ChatGPT or another assistant</summary>
+ <details id="agentManual"><summary>Copy prompt and import reply</summary>
  ${manualControls()}</details>
  <p id="agentNotice" role="status"></p><div id="agentReview"></div>`
  root.append(dialog)
@@ -122,7 +122,7 @@ function review(){
   return notice(error.message)
  }
  notice('Check the suggestions before applying them. Existing values are unchecked.')
- $('agentSetup').open=$('agentManual').open=false
+ $('agentManual').open=false
  panel.innerHTML=select('Choose a meaning','agentSense',Object.fromEntries(panel.senses.map((s,i)=>[i,(i+1)+'. '+gloss(s).slice(0,68)])),0,'data-change="assistant"')+
  '<div id="agentChoices"></div>'+button('Apply selected fields',()=> assistant.apply(),'primary full')
  preview()
@@ -196,7 +196,7 @@ function requestCount(n){
 // Keep validated groups only until this job succeeds or the dialog closes.
 async function complete(picked,send,dialog){
  const rows=[],drafts=[]
- const job=JSON.stringify([val('agentProvider'),val('agentUrl'),val('agentModel'),batchPrompt(picked)])
+ const job=batchPrompt(picked)
  if(dialog.job!==job){dialog.job=job;dialog.groups=[]}
  for(let i=0;i<picked.length;i+=groupSize){
   const group=picked.slice(i,i+groupSize)
@@ -347,7 +347,7 @@ function discover(){
   question.value='';question.placeholder='Ask a follow-up, e.g. “More informal, please”'
   notice(items.length?'Select expressions above to make cards, or ask a follow-up.':'')
   block.scrollIntoView({block:'start'})
- },reset)
+ })
  dialog.showModal()
 }
 async function saveDiscover(cards){
@@ -382,9 +382,8 @@ async function saveDiscover(cards){
  toast(cardCount(added.length)+' added'+(cards.length>added.length?' · '+(cards.length-added.length)+' skipped':''))
 }
 function settingsDialog(){
- const dialog=sheet('AI connection','')
- aiService.init(dialog)
- $('agentSetup').open=true
+ const dialog=sheet('AI providers','',aiService.settingsMarkup())
+ aiService.setup(dialog)
  dialog.showModal()
 }
 function sheet(title,label,body=''){
@@ -392,7 +391,7 @@ function sheet(title,label,body=''){
  dialog.id='cardAssistant'
  dialog.setAttribute('aria-labelledby','assistantTitle')
  dialog.innerHTML=`<div class="row"><h2 class="grow" id="assistantTitle">${title}</h2>${circle('close',close,'Close assistant')}</div>
- ${body}${aiService.controls(label)}
+ ${body}${label?aiService.controls(label):''}
  <p id="agentNotice" role="status"></p><div id="agentReview"></div>`
  root.append(dialog)
  return dialog
