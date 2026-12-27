@@ -21,7 +21,7 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve(process
   await p.reload();await p.waitForSelector('.hero')
   assert.deepEqual(await ev(`(()=>{
    const w=state.words.at(-1),round=restore(JSON.stringify(state)).words.at(-1),imported=parseCsv(csv([w]))[0]
-   return [w.definition,w.meaning,gloss(round),imported.example,gloss(parseCsv('term,example\\nstay,Stay with us.')[0]),
+   return [w.definition,w.meaning||"",gloss(round),imported.example,gloss(parseCsv('term,example\\nstay,Stay with us.')[0]),
     senseKey(w,'en')!==senseKey({...w,example:'Can I take over?'},'en'),studyPair(w,'context').backLang,
     studyPair({...w,lang:'es'},'context').backLang,gloss({...w,meaning:'translation'}),gloss({...w,definition:'definition',meaning:'translation'})]
   })()`),['','',first,first+'\n'+second,'Stay with us.',true,'en','es','translation','definition'])

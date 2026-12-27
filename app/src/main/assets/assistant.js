@@ -8,13 +8,13 @@ async function copyText(text){
 const assistant=(()=>{
 const groupSize=5
 const fold=s=>s.trim().toLowerCase().replace(/[‘’]/g,"'").replace(/\s+/g,' ');
-const fields={pos:'Type',definition:'Definition',example:'Examples',meaning:'Translation',syn:'Synonyms',related:'Related words',gender:'Gender',topic:'Topic',register:'Register',tags:'Tags',notes:'Usage notes',situation:'Situation',responses:'Possible replies',pattern:'Sentence pattern',variants:'Variations'}
-const senseFormat={pos:"",definition:"",examples:[],translation:"",synonyms:[],related:[],gender:"",topic:"",register:"",tags:[],notes:"",situation:"",responses:[],pattern:"",variants:[]}
-function instructions(target,translation) {
+const fields={pos:'Type',definition:'Definition',example:'Examples',syn:'Synonyms',related:'Related words',gender:'Gender',topic:'Topic',register:'Register',tags:'Tags',situation:'Situation',responses:'Possible replies'}
+const senseFormat={pos:"",definition:"",examples:[],synonyms:[],related:[],gender:"",topic:"",register:"",tags:[],situation:"",responses:[]}
+function instructions(target) {
   return [
-    "Write the definition, usage notes, type, register, tags, situation and topic in clear English. Use a short learner-friendly definition. Type can be noun, verb, adjective, adverb, expression, idiom, phrasal verb or a more precise grammatical type.",
+    "Write the definition, type, register, tags, situation and topic in clear English. Use a short learner-friendly definition. Type can be noun, verb, adjective, adverb, expression, idiom, phrasal verb or a more precise grammatical type.",
     "Provide three varied, natural "+target+" example sentences using the term for each sense. Include close synonyms and related phrases in "+target+". Choose register from neutral, formal, informal, colloquial or technical. Include a specific topic. For Spanish nouns add the gender.",
-    "Suggest a conversational situation, two natural full replies in "+target+" using the term, one reusable "+target+" sentence pattern with exactly one ___ gap and two possible fills for that gap. In variants give only the missing words, one per array item. Include a short "+translation+" translation only when natural. Omit uncertain facts. Leave irrelevant fields empty. Never invent a source."
+    "Suggest a conversational situation and two natural full replies in "+target+" using the term. Omit uncertain facts. Leave irrelevant fields empty. Never invent a source."
   ].join('\n')
 }
 function makePrompt(term,lang,context) {
@@ -24,7 +24,7 @@ function makePrompt(term,lang,context) {
     JSON.stringify({term,language:target,context}),
     "Return only JSON in the following form, with 1 to 3 senses. Put the sense that fits the context first. Keep the term exact.",
     JSON.stringify({term,senses:[senseFormat]}),
-    instructions(target,lang==='es'?'English':'Spanish')
+    instructions(target)
   ].join('\n');
 }
 function parseReply(raw){
@@ -48,16 +48,11 @@ function readDraft(raw,term) {
   }
   return senses.map(s=>{
     if(!s||typeof s!=='object'||Array.isArray(s))throw Error("Check the structure of each meaning.");
-    const draft={term:term.trim(),pos:clean(s.pos||s.type),definition:clean(s.definition),example:clean(s.examples||s.example),meaning:clean(s.translation||s.meaning),syn:clean(s.synonyms||s.syn,', '),related:clean(s.related,', '),gender:clean(s.gender),topic:clean(s.topic),register:clean(s.register),tags:clean(s.tags,', '),notes:clean(s.notes),situation:clean(s.situation),responses:clean(s.responses),pattern:clean(s.pattern),variants:clean(s.variants)};
-    if(!gloss(draft))throw Error("Each meaning needs an example, definition or translation.");
+    const draft={term:term.trim(),pos:clean(s.pos||s.type),definition:clean(s.definition),example:clean(s.examples||s.example),syn:clean(s.synonyms||s.syn,', '),related:clean(s.related,', '),gender:clean(s.gender),topic:clean(s.topic),register:clean(s.register),tags:clean(s.tags,', '),situation:clean(s.situation),responses:clean(s.responses)};
+    if(!gloss(draft))throw Error("Each meaning needs an example or definition.");
     draft.pos=typeKey(draft.pos)
     draft.register=norm(draft.register)
     if(!Object.hasOwn(registers,draft.register))draft.register=''
-    if(draft.pattern&&draft.pattern.split('___').length===2){
-      const [before,after]=draft.pattern.split('___')
-      draft.variants=lines(draft.variants).map(v=>v.startsWith(before)&&v.endsWith(after)?v.slice(before.length,v.length-after.length):v).join('\n')
-    }
-    if(!validPractice(draft))draft.pattern=draft.variants=''
     return draft;
   });
 }
@@ -89,7 +84,7 @@ function open(){
   $('agentReply').value=reply
   review()
  })
- const update=()=>{$('agentPrompt').value=makePrompt(val('term'),val('direction'),val('agentContext'))}
+ const update=()=>{$('agentPrompt').value=makePrompt(val('term'),$('term').lang,val('agentContext'))}
  $('agentContext').oninput=()=>{update();$('agentReview').replaceChildren()}
  $('agentReply').oninput=()=>{$('agentReview').replaceChildren();notice('')}
  update()
@@ -143,16 +138,14 @@ function apply(){
  const s=$('agentReview').senses[+val('agentSense')]
  const keys=Array.from($('agentChoices').querySelectorAll('input:checked'),el=>el.value)
  if(!keys.length)return notice('Select at least one field.')
- const next={...editorData(),...Object.fromEntries(keys.map(k=>[k,s[k]]))}
- if(!validPractice(next))return notice('Select both the pattern and its variations, or leave both out.')
  for(const k of keys){
   if(k==='pos'){setType(s.pos);delete $('pos').dataset.auto}
   else $(k).value=s[k]
   const details=$(k).closest('details')
   if(details)details.open=true
  }
- if(keys.includes('definition')){$('definitionLang').value='en';syncDefinitionLang()}
- renderExampleAudio();previewPattern();close()
+ if(keys.includes('definition'))$('definition').lang='en'
+ renderExampleAudio();close()
  toast('Review the card, then save it.')
 }
 
@@ -185,8 +178,8 @@ function batchPrompt(picked){
   JSON.stringify({cards:picked.map(w=>({id:w.id,term:w.term,lang:sourceLang(w),meaning:w.definition||w.meaning||'',example:lines(w.example)[0]||''}))}),
   'Return only a JSON object in this format. Include exactly one entry per input ID, even for repeated terms. Copy id, term and lang exactly. Choose the single sense that best fits the supplied context.',
   JSON.stringify({cards:[{id:"",term:"",lang:"",...senseFormat}]}),
-  'For each card, lang is the source language (en = English, es = Spanish). Translate en to Spanish and es to English.',
-  instructions('source-language','opposite-language')
+  'For each card, lang is the source language (en = English, es = Spanish).',
+  instructions('source-language')
  ].join('\n')
 }
 function requestCount(n){
@@ -251,11 +244,6 @@ function reviewBatch(panel){
     next[box.value]=drafts[i][box.value]
     if(box.value==='definition')next.definitionLang='en'
    }
-   if(!validPractice(next)){
-    group.open=true
-    notice('Check the pattern and variations for “'+w.term+'”. Choose both or leave both out.')
-    return $('agentNotice').scrollIntoView()
-   }
    updates.set(w.id,next)
   }
   if(!updates.size){notice('Select at least one field.');return $('agentNotice').scrollIntoView()}
@@ -277,7 +265,6 @@ function discover(){
  const preferred=personalDeck()
  const dialog=sheet('Ask Puppy','Ask Puppy',`
   <p class="sub">Ask in English or Spanish. Your question and up to three recent exchanges go to the selected provider. Close to clear the chat.</p>
-  ${select('Find expressions in','searchLang',languages,preferred?.lang||'en')}
   <div id="chatTurns"></div>
   <label>Question<textarea id="agentQuestion" rows="2" maxlength="1600" placeholder="How do I say «me da pereza» casually to a friend?"></textarea></label>`)
  const turns=[],panel=$('agentReview'),question=$('agentQuestion')
@@ -287,13 +274,6 @@ function discover(){
   ${button('Prepare selected cards',null,'soft full','id="prepareCards"')}
   <div id="chatPreview"></div></section>`
  const preview=$('chatPreview'),prepare=$('prepareCards')
- function reset(){
-  turns.length=0
-  $('chatTurns').replaceChildren()
-  $('chatSelection').hidden=true
-  preview.replaceChildren()
-  notice('')
- }
  function selected(){
   return turns.flatMap(t=>t.items.filter((item,i)=>t.boxes[i].checked))
  }
@@ -305,10 +285,9 @@ function discover(){
   $('chatName').parentElement.hidden=!!val('chatDeck')
  }
  $('chatDeck').onchange=()=>{$('chatName').parentElement.hidden=!!val('chatDeck')}
- $('searchLang').onchange=reset
  $('chatTurns').onchange=selection
  aiService.init(dialog,async(send,action)=>{
-  const lang=val('searchLang')
+  const lang=mainLang()
   if(action==='prepareCards'){
    const picked=selected().map((item,i)=>({...item,id:'c'+i,lang}))
    const {drafts}=await complete(picked,send,dialog)
@@ -326,8 +305,8 @@ function discover(){
   const context=turns.slice(-3).map(({query,answer,items})=>({query,answer,terms:items.map(w=>w.term)}))
   const raw=await send([
    'You are a bilingual vocabulary tutor. Reply in the language of the question. Follow up on earlier turns. Explain differences in tone, region and usage briefly. Include natural full expressions when requested.',
-   'Return JSON only: {"answer":"short explanation","items":[{"term":"","definition":"","translation":"","register":"","example":""}]}.',
-   'Give up to 20 distinct terms in '+languages[lang]+', with short English definitions, '+languages[opposite(lang)]+' translations, register (neutral, informal, colloquial, formal or technical) and one natural example in '+languages[lang]+'. Use an empty list for clarifying questions.',
+   'Return JSON only: {"answer":"short explanation","items":[{"term":"","definition":"","register":"","example":""}]}.',
+   'Give up to 20 distinct terms in '+languages[lang]+', with short English definitions, register (neutral, informal, colloquial, formal or technical) and one natural example in '+languages[lang]+'. Use an empty list for clarifying questions.',
    JSON.stringify({context,question:query})
   ].join('\n'))
   let reply
@@ -343,7 +322,7 @@ function discover(){
   block.className='chatTurn'
   block.innerHTML=`<div class="agentTerm">${esc(query)}</div><p>${esc(reply.answer)}</p>`+items.map(w=>
    `<label class="chatItem"><input type="checkbox"><span><strong>${esc(w.term)}</strong>
-   <small>${esc([w.register,w.meaning].filter(Boolean).join(' · '))}</small>${esc(w.definition)}<em>${esc(w.example)}</em></span></label>`+existingMeanings(w.term,lang)).join('')
+   <small>${esc(w.register)}</small>${esc(w.definition)}<em>${esc(w.example)}</em></span></label>`+existingMeanings(w.term,lang)).join('')
   $('chatTurns').append(block)
   turns.push({query,answer:reply.answer,items,boxes:block.querySelectorAll('input')})
   question.value='';question.placeholder='Ask a follow-up, e.g. “More informal, please”'

@@ -34,22 +34,49 @@ function chooseSaved(picker){
  input.dispatchEvent(new Event('input',{bubbles:true}))
 }
 function notebookResource(d){
- return `<div id="bookLink" ${d.bookId?'':'hidden'}>
- ${select('Link a library book','deckBook',{'':'No library book',...(d.bookId?{[d.bookId]:d.origin}:{})},d.bookId,'data-change="changeBookLink"')}
- </div><div id="customSource" ${d.bookId?'hidden':''}>
- ${savedField('Resource or book','deckOrigin',d.bookId?'':d.origin,'Title, article or URL','origin')}</div>
- <p class="sub">New cards start with this source. You can change it on each card.</p>`
+ return savedField('Resource or book','deckOrigin',d.origin,'Title or URL','origin')+
+ '<p class="sub" id="sourceStatus" role="status"></p>'
 }
 async function loadBookLinks(d){
- const picker=$('deckBook')
+ const input=$('deckOrigin'),picker=$('deckOriginChoices'),status=$('sourceStatus')
+ function link(id){
+  input.dataset.bookId=id||''
+  status.textContent=id?'Linked to your library. Edit the title to unlink.':'New cards inherit this source.'
+ }
+ link(d.bookId)
+ input.oninput=()=>link('')
+ picker.removeAttribute('data-change')
+ picker.setAttribute('aria-label','Choose a library book or saved source')
+ picker.onchange=()=>{
+  const option=picker.selectedOptions[0]
+  input.value=option.textContent
+  link(option.dataset.bookId)
+  picker.selectedIndex=0
+ }
  const books=await pdfBooks.list().catch(()=>[])
  if(!picker.isConnected)return
- const choices=Object.fromEntries(books.map(b=>[b.id,b.name]))
- if(d.bookId&&!choices[d.bookId])choices[d.bookId]=d.origin+' (unavailable)'
- picker.innerHTML=options({'':'No library book',...choices},picker.value)
- $('bookLink').hidden=!books.length&&!d.bookId
+ if(d.bookId&&!books.some(b=>b.id===d.bookId)&&input.dataset.bookId)
+  status.textContent='Linked book unavailable. Edit this field to change the source.'
+ if(!books.length)return
+ if(!input.dataset.bookId)status.textContent='Choose a library book from the menu or type a source for new cards.'
+ const group=document.createElement('optgroup')
+ group.label='Book library'
+ for(const b of books){
+  const option=new Option(b.name,b.id)
+  option.dataset.bookId=b.id
+  group.append(option)
+ }
+ const saved=document.createElement('optgroup')
+ saved.label='Saved sources'
+ const titles=new Set(books.map(b=>b.name))
+ for(const option of [...picker.options].slice(1)){
+  if(titles.has(option.textContent))option.remove()
+  else saved.append(option)
+ }
+ picker.append(group)
+ if(saved.children.length)picker.append(saved)
+ picker.hidden=false
 }
-function changeBookLink(){$('customSource').hidden=!!val('deckBook')}
 function resourceLink(d){
  if(!d?.origin)return ''
  if(!d.bookId)return '<p class="sub break">Source · '+esc(d.origin)+'</p>'
@@ -63,60 +90,53 @@ function defaultSource(d){
 }
 
 function extraFields(w){
- return `<details class="fold" id="sourceFields" ${w.origin||w.topic||w.register?'open':''}><summary>Topic, register and source</summary>
+ return `<details class="fold" id="sourceFields" ${w.origin?'open':''}><summary>Topic, source and date</summary>
  <div class="grid">${savedField('Topic','topic',w.topic,'e.g. Work')}${select('Register','register',registers,w.register||'')}</div>
  ${savedField('Book, article or link','origin',w.origin,'Title, page or URL')}
- ${savedField('Tags','tags',w.tags,'Separated by commas')}</details>
- <details class="fold" id="situationFields" ${w.situation||w.responses?'open':''}><summary>What would you say?</summary>
+ ${savedField('Tags','tags',w.tags,'Separated by commas')}
+ ${field('Date','date',w.date,'type="date"')}</details>
+ <details class="fold" id="situationFields"><summary>What would you say?</summary>
  <label>Situation or question<textarea id="situation" rows="2" placeholder="Someone invites you to dinner. Suggest another day.">${esc(w.situation)}</textarea></label>
  <label>Possible replies · one per line<textarea id="responses" rows="3" placeholder="Could we take a rain check?">${esc(w.responses)}</textarea></label>
- ${situationTools()}
- <p>Leave blank to use the examples or the term as your model answer.</p></details>
- <details class="fold" id="patternFields" ${w.pattern||w.variants?'open':''}><summary>Sentence pattern</summary>
- ${field('Sentence with one blank ___','pattern',w.pattern,'data-input="previewPattern" placeholder="Would you mind ___?"')}
- <label>Variations · one per line<textarea rows="3" id="variants" data-input="previewPattern" placeholder="opening the window&#10;helping me">${esc(w.variants)}</textarea></label>
- <p>For an optional hint, try “Let in fresh air → opening the window”. You can also enter just the missing words.</p>
- <div id="patternPreview"></div></details>`
+ ${situationTools()}</details>`
 }
 function renderExampleAudio(){
  if(!$('exampleAudio'))return
  $('exampleAudio').innerHTML=lines(val('example')).map((_,i)=>button(icon('sound',16)+' Example '+(i+1),()=> playEditorExample(i),'link')).join('')
 }
-function playEditorExample(i){speak(lines(val('example'))[i],val('direction'))}
-function previewPattern(){
- const data={pattern:val('pattern'),variants:val('variants')}
- $('patternPreview').innerHTML=validPractice(data)?patternSentences(data).map((text,i)=>
-  button(icon('sound',17)+esc(text),()=> playPattern(i),'examplePreview')).join(''):'<p>Use ___ for the blank and add one variation per line.</p>'
+function playEditorExample(i){speak(lines(val('example'))[i],$('term').lang)}
+function cardCover(){
+ const cover=$('term').pendingCover
+ return cover?{symbol:cover.symbol,color:cover.color}:{symbol:'book',color:defaultColor(state.decks.length)}
 }
-function playPattern(i){speak(patternSentences({pattern:val('pattern'),variants:val('variants')})[i],val('direction'))}
 function editorData(){
- const data=Object.fromEntries([...columns.filter(k=>k!=='lang'),'deck'].map(k=>[k,val(k)]))
- data.lang=val('direction')
- markLevel(data,$('known').checked?'mastered':val('level'))
+ const input=$('term')
+ const keys=['term','definition','pos','syn','example','tags','gender','related','date','deck',...practiceFields]
+ const data={...input.legacy,...Object.fromEntries(keys.map(k=>[k,val(k)])),lang:input.lang,definitionLang:$('definition').lang}
+ if(!input.originalDefinition&&data.meaning&&data.definition===data.meaning)data.definition=''
+ markLevel(data,val('level'))
  return data
 }
 function resetPracticeFields(){
- for(const key of ['pattern','variants','situation','responses'])$(key).value=''
- $('level').value='new';$('known').checked=false
- renderExampleAudio();previewPattern()
+ for(const key of ['situation','responses'])$(key).value=''
+ $('level').value='new'
+ renderExampleAudio()
 }
 function duplicateCard(){
- const data={...editorData(),photo,date:day(),level:'new',known:false}
- if(!data.deck)data.pendingDeck={name:val('newName'),...chosenCover()}
+ const data={...editorData(),date:day(),level:'new',known:false}
+ if(!data.deck)data.pendingDeck={name:val('newName'),...cardCover()}
  const prev=returnView
  editWord('',day(),data,'copy')
  returnView=prev
  toast('Edit and save this separate copy.')
 }
 function inboxButton(){
- return button(icon('clipboard',17)+' Inbox · '+state.inbox.length,()=> inboxView(),'link')
+ return button(icon('clipboard',17)+' Inbox'+(state.inbox.length?' · '+state.inbox.length:''),()=> inboxView(),'link')
 }
 function inboxView(){
  show(header('Inbox',()=> home(),circle('plus',()=> newDraft(),'New draft'))+
- '<p class="sub">Save vocabulary to finish later. Only completed cards appear in review.</p>'+
  (state.inbox.map(d=>'<div class="tile draft">'+button(esc(d.term)+'<small>'+esc(d.origin||d.example||d.date)+'</small>',()=> openDraft(d.id),'grow break')+
- button(icon('close',18),()=> discardDraft(d.id),'muted','aria-label="Delete draft"')+'</div>').join('')||empty('No drafts yet.'))+
- button('Add draft',()=> newDraft(),'soft full'),'book',home)
+ button(icon('close',18),()=> discardDraft(d.id),'muted','aria-label="Delete draft"')+'</div>').join('')||empty('No drafts yet.')),'book',home)
 }
 function newDraft(){editWord();returnView=inboxView}
 function openDraft(id){
@@ -134,13 +154,12 @@ async function discardDraft(id){
 }
 async function saveDraft(leaving=false){
  const data=editorData(),submit=$('saveDraft')
- if(!data.term&&photo)data.term='Untitled photo'
  if(!data.term){$('term').focus();return toast('Select or enter a word or sentence')}
  if(submit.disabled||$('saveWord').disabled)return
- if(!data.deck)data.pendingDeck={name:val('newName'),...chosenCover()}
+ if(!data.deck)data.pendingDeck={name:val('newName'),...cardCover()}
  const id=$('term').dataset.draftId||uid(),previous=state.inbox
  submit.disabled=$('saveWord').disabled=true
- state.inbox=[{...data,date:data.date||day(),photo,id},...previous.filter(x=>x.id!==id)]
+ state.inbox=[{...data,date:data.date||day(),id},...previous.filter(x=>x.id!==id)]
  const ok=await save()
  submit.disabled=false
  if(ok===false){state.inbox=previous;if($('saveWord'))$('saveWord').disabled=false;return}
@@ -155,22 +174,24 @@ async function saveDraft(leaving=false){
  toast('Saved to inbox')
 }
 function resetAfterReading(){
- for(const key of ['pos','syn','related','gender','notes','tags','definition','meaning'])$(key).value=''
- setPhoto();resetRange();resetPracticeFields()
+ for(const key of ['pos','syn','related','gender','tags','definition'])$(key).value=''
+ $('term').legacy={};resetRange();resetPracticeFields()
  cardTools.remember()
  $('reader').scrollIntoView({block:'start'})
 }
 
 // Extra filters refine the active checklist tab and are carried into study sessions.
 let batch=null
-function filterMarkup(id,values={}){
+function filterMarkup(id,values={},scope='all'){
+ const {known,learning,...groups}=filters
  const group=byDeck(id)
  const pos=Object.fromEntries([...new Set(group.map(w=>typeKey(w.pos)).filter(Boolean))].map(k=>[k,typeLabel(k)]))
  const topics=Object.fromEntries([...new Set(group.map(w=>w.topic).filter(Boolean))].sort().map(k=>[k,k]))
  const picker=(label,key,opts)=>select(label,key,{'':'All',...opts},values[key]||'','data-change="refresh"')
  const {['']:unassigned,...styles}=registers
- return '<details class="fold filterBox" id="facets" '+(Object.values(values).some(Boolean)?'open':'')+'><summary id="filterTitle">Filters</summary>'+
- select('Card group','groupFilter',filters,currentFilter,'data-change="changeFilter"')+'<div class="grid">'+
+ return '<details class="fold filterBox" id="facets" '+(scope!=='all'||Object.values(values).some(Boolean)?'open':'')+'><summary id="filterTitle">Filters</summary>'+
+ '<div class="grid">'+select('Search in','scope',{all:'All fields',term:'Word',definition:'Definition',pos:'Type',meaning:'Translation',tags:'Tag',example:'Example',origin:'Source',situation:'Situation'},scope,'data-change="refresh"')+
+ select('Card group','groupFilter',groups,currentFilter,'data-change="changeFilter"')+
  picker('Type','filterPos',pos)+picker('Topic','filterTopic',topics)+picker('Register','filterReg',styles)+picker('Level','filterLevel',levels)+
  '</div>'+button('Clear filters',()=> clearFacets(),'link')+'</details>'
 }
@@ -183,14 +204,16 @@ function listReturn(){
  return ()=>{listWords(...args);if(n>50)refresh(n);root.scrollTo(0,y)}
 }
 function batchMarkup(){
+ const actions=Object.fromEntries(Object.entries(levels).map(([k,label])=>[k,'Set level to “'+label+'”']))
  return `<section class="box batch" id="batch" hidden>
  ${select('Select from','batchSource',{'':'All notebooks',...deckNames()},activeDeck,'data-change="refresh"')}
  <div class="row"><b id="batchCount" role="status" class="grow"></b>${button('Select all',()=> selectMatches(),'link','id="allMatches"')}</div>
- ${select('Action','bulkAction',{known:'Mark as known',level:'Change level',move:'Move to notebook',tag:'Add tags'},'known','data-change="batchOptions"')}
+ ${select('Action','bulkAction',{...actions,tag:'Add tags'},'mastered','data-change="batchOptions"')}
  <div id="batchExtra"></div>
+ ${button('Apply',()=> applyBatch(),'primary full','id="bulkApply"')}
  ${button('Move or copy to notebooks',()=> cardTools.organize(new Set(batch)),'soft full','id="batchOrganize"')}
  <div class="grid batchTools">${button('AI assistant',()=> assistant.openBatch(batch),'soft','id="batchAI"')}${button('Delete selected',()=> cardTools.remove(batch),'danger','id="batchDelete"')}</div>
- <div class="grid">${button('Cancel',()=> toggleBatch(),'outline')}${button('Apply',()=> applyBatch(),'soft','id="bulkApply"')}</div></section>`
+</section>`
 }
 function toggleBatch(){
  batch=batch?null:new Set()
@@ -202,9 +225,7 @@ function toggleBatch(){
 }
 function batchOptions(){
  const action=val('bulkAction')
- $('batchExtra').innerHTML=action==='tag'?savedField('New tags','bulkTags','','Travel, summer','tags'):
-  action==='move'?select('Destination notebook','bulkDeck',deckNames(),orderedDecks().find(d=>d.id!==activeDeck)?.id):
-  action==='level'?select('Level','bulkLevel',levels,'recognize'):''
+ $('batchExtra').innerHTML=action==='tag'?savedField('New tags','bulkTags','','Travel, summer','tags'):''
  if(action==='tag')refreshSavedFields()
 }
 function batchCount(visible=matches()){
@@ -230,32 +251,26 @@ async function applyBatch(){
  if(!ids?.size||submit.disabled)return
  const tags=action==='tag'?splitTags(val('bulkTags')):[]
  if(action==='tag'&&!tags.length)return toast('Enter at least one tag')
- const target=action==='move'?val('bulkDeck'):''
- const seen=new Set(target?byDeck(target).map(w=>senseKey(w,sourceLang(w))):[])
- let changed=0,skipped=0
+ let changed=0
  const previous=state.words
  state.words=previous.map(w=>{
   if(!ids.has(w.id))return w
   const next={...w}
-  if(action==='move'){
-   const lang=sourceLang(w),key=senseKey(w,lang)
-   if(!deck(target)||seen.has(key)){skipped++;return w}
-   seen.add(key);next.lang=lang;next.deck=target
-  }else if(action==='tag'){
+  if(action==='tag'){
    const merged=splitTags(w.tags)
    for(const t of tags)if(!merged.some(x=>norm(x)===norm(t)))merged.push(t)
    next.tags=merged.join(', ')
-  }else markLevel(next,action==='known'?'mastered':val('bulkLevel'))
+  }else markLevel(next,action)
   changed++;return next
  })
  submit.disabled=true
  const choices=new Map()
- if(action==='level'||action==='known'){
+ if(action!=='tag'){
   for(const w of state.words)if(ids.has(w.id))choices.set(linked.of(w),levelOf(w))
  }
  if(!await linked.persist(choices)){state.words=previous;linked.rebuild();submit.disabled=false;return}
  if(submit===$('bulkApply'))listReturn()()
- toast(changed+' updated'+(skipped?' · '+skipped+' already in the destination':''))
+ toast(changed+' updated')
 }
 
 // Selection survives filtering. Apply to notebook IDs, never to the current search alone.
@@ -287,7 +302,7 @@ function manageNotebooks(){
  }
  function render(){
   list.innerHTML=matches().map(d=>`<label class="tile deckChoice"><input type="checkbox" value="${esc(d.id)}" ${selected.has(d.id)?'checked':''}>
-   ${coverMark(d.symbol,coverColor(d))}<span class="grow">${d.pinned?'★ ':''}${esc(d.name)}<small>${cardCount(counts.get(d.id)||0)} · ${languages[d.lang]}${d.quota?' · '+d.quota+'/day':''}</small></span></label>`).join('')||empty('No notebooks found.')
+   ${coverMark(d.symbol,coverColor(d))}<span class="grow">${d.pinned?'★ ':''}${esc(d.name)}<small>${cardCount(counts.get(d.id)||0)}${d.quota?' · '+d.quota+'/day':''}</small></span></label>`).join('')||empty('No notebooks found.')
   update()
  }
  $('deckSearch').oninput=render

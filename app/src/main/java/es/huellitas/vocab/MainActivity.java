@@ -10,9 +10,6 @@ import android.speech.tts.UtteranceProgressListener;
 import android.webkit.*;
 import android.widget.Toast;
 import java.io.OutputStream;
-import java.io.ByteArrayOutputStream;
-import android.graphics.Bitmap;
-import android.util.Base64;
 import java.util.Locale;
 
 public class MainActivity extends Activity implements TextToSpeech.OnInitListener {
@@ -195,16 +192,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("VocPuppy", value));
         }
         if (cmd.equals("exit")) finish();
-        if (cmd.equals("translate")) {
-            Intent translate=new Intent("android.intent.action.PROCESS_TEXT");
-            translate.setType("text/plain");
-            translate.putExtra("android.intent.extra.PROCESS_TEXT", (CharSequence)value);
-            translate.putExtra("android.intent.extra.PROCESS_TEXT_READONLY",false);
-            Intent chooser = Intent.createChooser(translate,"Choose a dictionary or translator");
-            chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,new ComponentName[]{getComponentName()});
-            startActivityForResult(chooser,4);
-        }
-        if (cmd.equals("camera")) startActivityForResult(new Intent("android.media.action.IMAGE_CAPTURE"),3);
         if (cmd.equals("share")) {
             Intent send=new Intent("android.intent.action.SEND");
             send.setType("text/plain");
@@ -275,24 +262,6 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
     public void onActivityResult(int request,int result,Intent i) {
         super.onActivityResult(request,result,i);
-        if (request==4 && result==-1 && i!=null) {
-            CharSequence translation=i.getCharSequenceExtra("android.intent.extra.PROCESS_TEXT");
-            if (translation!=null)
-                web.evaluateJavascript("translated("+org.json.JSONObject.quote(translation.toString())+")",null);
-        }
-        if (request==3 && result==-1 && i!=null) {
-            Bitmap thumb=(Bitmap)i.getParcelableExtra("data");
-            if (thumb!=null) {
-                new Thread(() -> {
-                    ByteArrayOutputStream stream=new ByteArrayOutputStream();
-                    thumb.compress(Bitmap.CompressFormat.JPEG,90,stream);
-                    String jpeg=Base64.encodeToString(stream.toByteArray(),Base64.NO_WRAP);
-                    runOnUiThread(() -> {
-                        if (!isDestroyed()) web.evaluateJavascript("if(document.getElementById('photo'))setPhoto('data:image/jpeg;base64,"+jpeg+"')",null);
-                    });
-                },"Card photo").start();
-            } else message("Choose a photo from your gallery");
-        }
         if (request==1 && pending!=null) {
             ClipData files = result==RESULT_OK && i!=null ? i.getClipData() : null;
             if (files!=null && files.getItemCount()>0) {

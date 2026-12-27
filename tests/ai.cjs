@@ -32,7 +32,7 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve('dist/V
    let reply
    if(prompt.startsWith('Complete')){
     const rows=JSON.parse(prompt.split('\n')[1]).cards
-    reply={cards:rows.reverse().map(({id,term,lang})=>({id,term,lang,definition:'Decline an invitation',translation:'rechazar',examples:['I’ll pass.'],notes:'Casual',level:'mastered'}))}
+    reply={cards:rows.reverse().map(({id,term,lang})=>({id,term,lang,definition:'Decline an invitation',translation:'rechazar',examples:['I’ll pass.'],notes:'Casual',synonyms:['Decline'],level:'mastered'}))}
     if(broken&&rows.length<5)reply.cards.pop()
    }else if(prompt.startsWith('Create'))reply={term:'test',senses:[{definition:'Check'}]}
    else reply={answer:'Use this with friends. <img src=x>',items:[{term:'I’ll pass.',definition:'Decline an invitation',translation:'Paso.',register:'informal',example:'Thanks, I’ll pass.'}]}
@@ -46,6 +46,7 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve('dist/V
   await click('agentConnect')
   assert.equal(requests.length,0)
   await p.waitForSelector('#agentQuestion')
+  assert.equal(await p.locator('#searchLang').count(),0)
   assert.equal(await p.innerText('#askHome'),'Ask Puppy')
   await checkCentralized()
   await p.fill('#agentQuestion','How can I decline an invitation?')
@@ -86,10 +87,11 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve('dist/V
   await click('agentGenerate')
   await p.waitForSelector('#importSuggestions')
   assert.equal(requests.length-batchStart,3)
-  assert.equal(await p.isChecked('#agentChoices details:first-child [value="meaning"]'),false)
+  assert.equal(await p.isChecked('#agentChoices details:first-child [value="definition"]'),false)
   await click('importSuggestions')
   await p.waitForSelector('#cardAssistant',{state:'detached'})
-  assert.equal(await ev('state.words[0].notes'),'Casual')
+  assert.equal(await ev('state.words[0].notes'),undefined)
+  assert.equal(await ev('state.words[0].syn'),'Decline')
   assert.equal(await ev('state.words[0].meaning'),'cachorro')
   await openSettings()
   await p.selectOption('#agentProvider','gemini')

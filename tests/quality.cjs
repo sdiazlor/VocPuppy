@@ -47,7 +47,7 @@ const url=require('node:url').pathToFileURL(require('node:path').resolve(process
   assert.equal(await p.isChecked('#allCopies'),false);await shot('delete')
   await click('Delete 1 card');await p.waitForSelector('#query')
   assert.equal(await ev("byDeck('Travel').length"),1)
-  await p.locator('.word button.grow').first().click();await click('Delete card');await p.check('#allCopies');await p.click('#cardApply');await p.waitForSelector('#query')
+  await p.locator('.word button.grow').first().click();await click('Delete card');await p.check('#allCopies');await p.click('#cardApply');await p.waitForSelector('#results')
   assert.deepEqual(await ev("state.words.filter(w=>norm(w.term)==='puppy').map(sourceLang)"),['es'])
   console.log('Filtered navigation, multi-notebook move, pin, copy and both deletion scopes passed')
   const doc=await PDFDocument.create()

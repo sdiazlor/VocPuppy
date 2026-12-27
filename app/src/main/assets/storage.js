@@ -1,6 +1,6 @@
 'use strict'
 // Keep the database name, object store, primary key and WebView origin stable.
-const APP_RELEASE='0.15.0',PRIMARY='vocpuppy',PREVIOUS='vocpuppy.preUpgrade',RELEASE_KEY='vocpuppy.release'
+const APP_RELEASE='0.20.0',PRIMARY='vocpuppy',PREVIOUS='vocpuppy.preUpgrade',RELEASE_KEY='vocpuppy.release'
 let hasSnapshot=false,unreadableData,releaseMarker=APP_RELEASE
 function localRecord(){
  return localStorage.getItem(PRIMARY)??localStorage.getItem('huellitas')??undefined
@@ -10,7 +10,8 @@ function checkedRecord(raw){
  unreadableData=raw
  const value=typeof raw==='string'?JSON.parse(raw):raw
  if(!value||![1,2].includes(value.version)||!['decks','words','events','sessions'].every(k=>Array.isArray(value[k]))||
-    (value.inbox!==undefined&&!Array.isArray(value.inbox)))throw Error('Unsupported or damaged data')
+    (value.inbox!==undefined&&!Array.isArray(value.inbox))||
+    (value.mainLang!==undefined&&!['en','es'].includes(value.mainLang))||!validGrammar(value.grammar))throw Error('Unsupported or damaged data')
  return value
 }
 function snapshot(data,from){
@@ -95,11 +96,21 @@ async function save(){
   return navigator.locks?await navigator.locks.request(PRIMARY,write):write()
  }catch{return writeFailure()}
 }
+const reviewFields=['rotation','s','d','last','due','miss']
+function reviewState(w){
+ const patch={}
+ for(const k of reviewFields)if(k in w)patch[k]=w[k]
+ return patch
+}
+function restoreReview(w,patch){
+ for(const k of reviewFields){
+  if(k in patch)w[k]=patch[k]
+  else delete w[k]
+ }
+}
 function saveReview(w,event){
  if(!db||state.words.length<1000)return save()
- const patch={}
- for(const k of ['rotation','patternTurn','s','d','last','due','miss'])if(k in w)patch[k]=w[k]
- return commit(store=>store.add({id:w.id,patch,event},['review',++reviewSequence]))
+ return commit(store=>store.add({id:w.id,patch:reviewState(w),event},['review',++reviewSequence]))
 }
 function replayReviews(data,rows){
   const words=new Map(data.words.map(w=>[w.id,w]))

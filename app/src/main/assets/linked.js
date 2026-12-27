@@ -51,15 +51,15 @@ const linked=(()=>{
   return false
  }
  function suggestLevel(){
-  if(!$('alsoIn')||!$('known'))return
-  const term=val('term'),lang=val('direction'),dest=val('deck'),input=$('term')
+  if(!$('alsoIn')||!$('level'))return
+  const term=val('term'),lang=$('term').lang,dest=val('deck'),input=$('term')
   const k=key(term,lang),g=groups.get(k)
   const others=g?.cards.filter(w=>w.id!==input.dataset.editId&&w.deck!==dest)
   const found=!!others?.length
   $('alsoIn').hidden=!found
   if(found){
    const names=[...new Set(others.map(w=>deck(w.deck)?.name))]
-   $('alsoIn').textContent='Also in '+names.join(', ')+'. Changes to the learning level apply in all these notebooks.'
+   $('alsoIn').textContent='Also in '+names.join(', ')+'. Learning level is shared.'
   }
   if(input.dataset.levelKey!==k){
    delete input.dataset.manualLevel
@@ -69,7 +69,7 @@ const linked=(()=>{
   const original=word(input.dataset.editId)
   const level=found?g.level:original?levelOf(original):input.dataset.initialLevel||'new'
   if(found||input.dataset.inherited){
-   $('level').value=level;$('known').checked=level==='mastered'
+   $('level').value=level
    if(found)input.dataset.inherited='1'
    else delete input.dataset.inherited
   }
@@ -195,7 +195,7 @@ const imports=(()=>{
    let rows
    try{rows=parseCsv(raw)}catch(e){throw error(e.message)}
    if(rows.some(w=>w.lang&&!Object.hasOwn(languages,w.lang)))throw error('Use en or es in the lang column.')
-   const lang=rows.find(w=>w.lang)?.lang||'en',name=uniqueName(file)
+   const lang=mainLang(),name=uniqueName(file)
    const d={id:uid(),name,lang,to:opposite(lang),symbol:'book',color:defaultColor(state.decks.length)}
    const seen=new Set(),words=[]
    for(const w of rows){
