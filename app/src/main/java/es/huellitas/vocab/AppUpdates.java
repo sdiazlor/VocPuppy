@@ -21,6 +21,7 @@ final class AppUpdates {
     private static final int NOTICE = 42;
     private final MainActivity host;
     private final NotificationManager notices;
+    boolean automatic = true;
     private boolean checking, installing, foreground, needsPermission, readyToInstall;
     private long checkedAt;
     private ReleaseAsset offer;
@@ -39,7 +40,7 @@ final class AppUpdates {
         } else if (readyToInstall) {
             launchInstaller();
         } else if (host.pageReady) {
-            if (offer!=null) notifyUser();
+            if (automatic && offer!=null) notifyUser();
             check(false);
         }
     }
@@ -54,6 +55,7 @@ final class AppUpdates {
     }
 
     void check(boolean manual) {
+        if (!manual && !automatic) return;
         if (checking || installing || needsPermission || readyToInstall) return;
         long now = SystemClock.elapsedRealtime();
         if (!manual && checkedAt!=0 && now-checkedAt<60000) return;
@@ -70,7 +72,7 @@ final class AppUpdates {
                     offer = found;
                     send(offer==null ? "current" : "available");
                     if (offer==null) notices.cancel(NOTICE);
-                    else notifyUser();
+                    else if (automatic) notifyUser();
                 }});
             } catch (Exception e) {
                 host.runOnUiThread(new Runnable() { @Override public void run() { checking = false; send("offline"); }});
@@ -220,7 +222,7 @@ final class AppUpdates {
         readyToInstall = installing = false;
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW)
-                .setDataAndType(UpdateProvider.URI, UpdateProvider.APK)
+                .setDataAndType(UpdateProvider.uri(host), UpdateProvider.APK)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             host.startActivity(intent);
             send("available");

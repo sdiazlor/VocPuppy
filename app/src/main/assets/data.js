@@ -100,7 +100,15 @@ function parseCsv(src){
  for(let i=0;i<=src.length;i++){
   const c=src[i]||'\n'
   if(c==='"'){if(q&&src[i+1]==='"'){f+='"';i++}else q=!q}
-  else if(!q&&(c===sep||c==='\n'||c==='\r')){r.push(f.trim());f='';if(c!==sep){if(r.some(Boolean))rows.push(r);r=[]}}
+  else if(!q&&(c===sep||c==='\n'||c==='\r')){
+   if(r.length>=128)throw Error('Use up to 128 columns per CSV.')
+   r.push(f.trim());f=''
+   if(c!==sep){
+    if(r.some(Boolean))rows.push(r)
+    if(rows.length>100001)throw Error('Use up to 100,000 rows per CSV.')
+    r=[]
+   }
+  }
   else f+=c
  }
  if(q||!rows.length)throw Error('Empty CSV or unclosed quotes')
@@ -112,6 +120,7 @@ function parseCsv(src){
   }
  }
  if(!rows.length)throw Error('Empty CSV')
+ if(rows.length>100000)throw Error('Use up to 100,000 rows per CSV.')
  return rows.map(r=>{
   const get=k=>r[headers.indexOf(k)]||''
   const w=Object.fromEntries(columns.map(k=>[k,get(k)]))
@@ -133,8 +142,8 @@ function validPractice(w){
  return (!w.level||Object.hasOwn(levels,w.level))&&(!w.register||Object.hasOwn(registers,w.register))&&
   (!w.pattern&&!w.variants||w.pattern?.split('___').length===2&&lines(w.variants).length>0&&patternParts(w).every(v=>v.fill))
 }
-function restore(raw){
- const parsed=JSON.parse(raw),s=parsed.version===1?migrate(parsed):parsed,id=x=>typeof x==='string'&&/^[a-z0-9]+$/.test(x),date=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d$/.test(x)&&Number.isFinite(Date.parse(x))
+function restore(raw,parsed=JSON.parse(raw)){
+ const s=parsed.version===1?migrate(parsed):parsed,id=x=>typeof x==='string'&&/^[a-z0-9]+$/.test(x),date=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d$/.test(x)&&Number.isFinite(Date.parse(x))
  if(s.version!==2||!Array.isArray(s.decks)||!Array.isArray(s.words)||!Array.isArray(s.events)||!Array.isArray(s.sessions)||!Number.isInteger(s.goal)||s.goal<1||s.goal>999)throw Error()
  let ids=new Set()
  for(const d of s.decks){if(('color' in d&&!validColor(d.color))||('quota' in d&&(!Number.isInteger(d.quota)||d.quota<0||d.quota>999))||!id(d.id)||ids.has(d.id)||typeof d.name!=='string'||typeof d.lang!=='string'||typeof d.to!=='string'||typeof d.symbol!=='string'||!Object.hasOwn(languages,d.lang)||d.to!==opposite(d.lang)||!Object.hasOwn(paths,d.symbol))throw Error();ids.add(d.id)}
@@ -162,6 +171,8 @@ function restore(raw){
   seen.add(w.id)
  }
  if(s.events.some(e=>!id(e.id)||!date(e.date)||typeof e.ok!=='boolean')||s.sessions.some(e=>!date(e.date)||!Number.isInteger(e.n)||!Number.isInteger(e.score)||!Number.isInteger(e.mode)))throw Error()
+ if(s.alarm!==undefined&&(typeof s.alarm!=='string'||s.alarm&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s.alarm)))throw Error()
+ if(['autoUpdates','dark','previews'].some(k=>k in s&&typeof s[k]!=='boolean'))throw Error()
  if(![.6,.8,1,1.2].includes(s.rate)||![1,2,3,5,8].includes(s.delay))throw Error()
  return s
 }

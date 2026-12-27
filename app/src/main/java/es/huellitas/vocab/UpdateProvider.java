@@ -12,20 +12,22 @@ import java.io.FileNotFoundException;
 
 // Non-exported. Android's installer receives a temporary read grant for this APK only.
 public final class UpdateProvider extends ContentProvider {
-    static final Uri URI = Uri.parse("content://es.huellitas.vocab.updates/VocPuppy.apk");
+    static Uri uri(android.content.Context context) {
+        return Uri.parse("content://" + context.getPackageName() + ".updates/VocPuppy.apk");
+    }
     static final String APK = "application/vnd.android.package-archive";
     static final String FILE = "VocPuppy-update.apk";
 
     @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri uri) { return URI.equals(uri) ? APK : null; }
+    @Override public String getType(Uri uri) { return uri(getContext()).equals(uri) ? APK : null; }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        if (!URI.equals(uri) || !"r".equals(mode)) throw new FileNotFoundException();
+        if (!uri(getContext()).equals(uri) || !"r".equals(mode)) throw new FileNotFoundException();
         return ParcelFileDescriptor.open(new File(getContext().getCacheDir(), FILE), ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
     @Override public Cursor query(Uri uri, String[] projection, String sel, String[] args, String order) {
-        if (!URI.equals(uri)) return null;
+        if (!uri(getContext()).equals(uri)) return null;
         if (projection == null) projection = new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
         MatrixCursor cursor = new MatrixCursor(projection);
         MatrixCursor.RowBuilder row = cursor.newRow();

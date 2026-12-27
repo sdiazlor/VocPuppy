@@ -97,7 +97,7 @@ function coverSummary(symbol,color){
 function coverField(d={symbol:'book'}){
  const color=coverColor(d)
  return '<input type="hidden" id="symbol" value="'+esc(d.symbol)+'"><input type="hidden" id="coverColor" value="'+color+'">'+
-  button(coverSummary(d.symbol,color),'chooseCover()','tile coverField','id="coverField" aria-haspopup="dialog"')
+  button(coverSummary(d.symbol,color),()=> chooseCover(),'tile coverField','id="coverField" aria-haspopup="dialog"')
 }
 function chosenCover(){return {symbol:val('symbol'),color:val('coverColor')}}
 function chooseCover(){
@@ -107,15 +107,15 @@ function chooseCover(){
  dialog.id='coverPicker'
  dialog.setAttribute('aria-labelledby','pickerTitle')
  dialog.innerHTML=`<div class="row"><h2 class="grow" id="pickerTitle">Icon and background</h2>
-  ${button(icon('close'),'','circle','aria-label="Cancel" id="dismissPicker" autofocus')}</div>
+  ${button(icon('close'),null,'circle','aria-label="Cancel" id="dismissPicker" autofocus')}</div>
   <div id="coverPreview" class="row" aria-live="polite"></div>
   <h3>Background color</h3><div class="swatches">
-  ${Object.entries(coverColors).map(([hex,title])=>button('<span style="background:'+hex+';color:'+coverPalette[hex][1]+'">'+icon('check',17)+'</span>','','swatch','data-hex="'+hex+'" title="'+title+'" aria-label="'+title+'"')).join('')}
+  ${Object.entries(coverColors).map(([hex,title])=>button('<span style="background:'+hex+';color:'+coverPalette[hex][1]+'">'+icon('check',17)+'</span>',null,'swatch','data-hex="'+hex+'" title="'+title+'" aria-label="'+title+'"')).join('')}
   <label class="customColor" title="Custom background"><span>${icon('plus',17)}</span><input type="color" aria-label="Custom background" id="customColor" value="${color}"></label></div>
   <h3>Icons</h3><div class="coverTabs">
-  ${['All',...Object.keys(coverGroups)].map(category=>button(category,'','', 'aria-pressed="'+(category==='All')+'"')).join('')}</div>
+  ${['All',...Object.keys(coverGroups)].map(category=>button(category,null,'', 'aria-pressed="'+(category==='All')+'"')).join('')}</div>
   <div class="coverGrid"></div>
-  ${button('Apply','','primary full','id="applyCover"')}`
+  ${button('Apply',null,'primary full','id="applyCover"')}`
  root.appendChild(dialog)
  const grid=dialog.querySelector('.coverGrid')
  function update(){
@@ -128,7 +128,7 @@ function chooseCover(){
  }
  function render(category){
   const items=coverGroups[category]||Object.values(coverGroups).flat()
-  grid.innerHTML=items.map(([key,title])=>button(icon(key,25),'','','data-key="'+key+'" title="'+title+'" aria-label="'+title+'"')).join('')
+  grid.innerHTML=items.map(([key,title])=>button(icon(key,25),null,'','data-key="'+key+'" title="'+title+'" aria-label="'+title+'"')).join('')
   grid.scrollTop=0
   update()
  }

@@ -53,7 +53,7 @@ const file=(name,text,mimeType='text/csv')=>({name,buffer:Buffer.from(text),mime
   await click('Travel')
   await shot('shared')
   assert.match(await p.textContent('.alsoIn'),/Travel \(2\), Work & study/)
-  await p.uncheck('.knownCheck input')
+  await p.selectOption('.rowLevel','new')
   await p.waitForFunction(()=>state.words.every(w=>!w.known))
   await click('Select');await click('Select all');await click('Apply')
   await p.waitForSelector('#batch[hidden]',{state:'attached'})

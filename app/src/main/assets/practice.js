@@ -37,7 +37,7 @@ function answerLines(w){
 }
 function audioLine(text,i,answer=false){
  return '<div class="contextLine"><span class="grow">'+esc(text)+'</span>'+
-  circle('sound','playLine('+i+','+answer+')','Play '+(answer?'answer ':'example ')+(i+1))+'</div>'
+  circle('sound',()=> playLine(i,answer),'Play '+(answer?'answer ':'example ')+(i+1))+'</div>'
 }
 function playLine(i,answer){
  const w=currentWord()
@@ -54,10 +54,10 @@ function tuckedTranslation(w){
  return w.meaning?'<details class="translationHint"><summary>Show term translation</summary><p>'+esc(w.meaning)+'</p></details>':''
 }
 function assessButtons(){
- return '<div class="grid">'+button(icon('close')+' Review','rate(false)','soft')+button(icon('check')+' Got it','rate(true)','primary')+'</div>'
+ return '<div class="grid">'+button(icon('close')+' Review',()=> rate(false),'soft')+button(icon('check')+' Got it',()=> rate(true),'primary')+'</div>'
 }
 function practicePage(w){
- return header(modes[mode],'leaveQuiz()',button(icon('star',23,w.star),`favorite('${w.id}',this)`,w.star?'active':'muted','aria-label="Favorite"'))+
+ return header(modes[mode],()=> leaveQuiz(),button(icon('star',23,w.star),el=> favorite(w.id,el),w.star?'active':'muted','aria-label="Favorite"'))+
   '<div class="row sub"><small class="grow">'+esc(deck(w.deck).name)+' · '+languages[sourceLang(w)]+'</small><b>'+(quiz.i+1)+' / '+quiz.a.length+'</b></div>'+track(quiz.i,quiz.a.length)
 }
 function anotherPattern(){
@@ -66,8 +66,8 @@ function anotherPattern(){
 }
 function situationTools(){
  return '<div class="situationTools">'+
-  button(icon('clipboard',16)+' Copy question','copySituation(this)','link')+
-  button(icon('bulb',17)+' Copy AI prompt',"copySituation(this,'coach')",'link')+
+  button(icon('clipboard',16)+' Copy question',el=> copySituation(el),'link')+
+  button(icon('bulb',17)+' Copy AI prompt',el=> copySituation(el,'coach'),'link')+
   '</div><p class="coachHint">The AI prompt asks for a natural reply or feedback on what you wrote.</p>'
 }
 function situationPrompt(question,lang,register,draft){
@@ -111,7 +111,7 @@ function speakingQuestion(w){
  ${cue?'<div class="cue">'+esc(cue)+'</div>':''}<p>${instruction}</p>
  <textarea id="attempt" aria-label="Your response" lang="${sourceLang(w)}" rows="2" placeholder="${pattern?'Complete the sentence…':'Your response (optional)'}"></textarea>
  ${pattern?'':situationTools()}
- <div id="comparison"></div></section><div id="answer">${button('Show answers','revealModels()','primary full')}</div>`,'',leaveQuiz)
+ <div id="comparison"></div></section><div id="answer">${button('Show answers',()=> revealModels(),'primary full')}</div>`,'',leaveQuiz)
 }
 function revealModels(){
  const w=currentWord(),pattern=mode===PATTERN,attempt=val('attempt')
@@ -125,9 +125,9 @@ function revealModels(){
  $('comparison').innerHTML=(pattern&&attempt?'<p class="tryText">'+esc(proposed)+'</p>':'')+
   '<h3>'+(exact?'Matches a sample answer!':'Sample answers')+'</h3>'+
   models.map((t,i)=>audioLine(t,i,true)+(pattern?'':'<div class="sampleTools">'+
-   button(icon('bulb',16)+' Copy AI prompt for this reply',"copySituation(this,'sample',"+i+")",'link','aria-label="Copy AI prompt for sample answer '+(i+1)+'"')+'</div>')).join('')+
+   button(icon('bulb',16)+' Copy AI prompt for this reply',el=> copySituation(el,'sample',i),'link','aria-label="Copy AI prompt for sample answer '+(i+1)+'"')+'</div>')).join('')+
   '<p>Other answers can work too. Did you get your point across?</p>'+tuckedTranslation(w)
- $('answer').innerHTML=(pattern&&lines(w.variants).length>1?button('Another variation','anotherPattern()','outline full'):'')+assessButtons()
+ $('answer').innerHTML=(pattern&&lines(w.variants).length>1?button('Another variation',()=> anotherPattern(),'outline full'):'')+assessButtons()
  $('comparison').scrollIntoView({block:'nearest'})
 }
 
@@ -167,15 +167,15 @@ function shadowQuestion(w){
  q.speed??=state.rate;q.gap??=1;q.loops??=3
  q.lines=rotate(sentencePool(w),w.rotation)
  q.line=0;q.round=0;q.playing=false
- const settings='onchange="changeShadowSettings()"'
+ const settings='data-change="changeShadowSettings"'
  show(practicePage(w)+`<div class="box practiceCard" id="card">
- <div class="row"><b class="grow" id="shadowIndex"></b>${button('Next sentence','nextLine()','link','id="nextLine"'+(q.lines.length===1?' hidden':''))}</div>
+ <div class="row"><b class="grow" id="shadowIndex"></b>${button('Next sentence',()=> nextLine(),'link','id="nextLine"'+(q.lines.length===1?' hidden':''))}</div>
  <h2 id="shadowText"></h2><p id="shadowStatus" role="status"></p>
  <div class="shadowSettings">
  ${select('Speed','shadowSpeed',{'0.6':'0,6×','0.8':'0,8×',1:'1×',1.2:'1,2×'},q.speed,settings)}
  ${select('Repeat','loops',{1:'Once',2:'Twice',3:'3 times',5:'5 times'},q.loops,settings)}
  ${select('Pause','gap',{0:'No pause',1:'1 s',2:'2 s',4:'4 s'},q.gap,settings)}
- </div>${button('Play','toggleShadow()','primary full','id="shadowPlay"')}
+ </div>${button('Play',()=> toggleShadow(),'primary full','id="shadowPlay"')}
  ${tuckedTranslation(w)}</div><p class="sub">Speak along with the audio, then rate your attempt.</p>
  <div id="answer">${assessButtons()}</div>`,'',leaveQuiz)
  updateShadow()

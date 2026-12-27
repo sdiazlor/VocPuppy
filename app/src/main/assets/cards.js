@@ -2,7 +2,7 @@
 
 const cardTools=(()=>{
  let route,original
- const snapshot=()=>JSON.stringify([editorData(),val('newName'),photo])
+ const snapshot=()=>JSON.stringify([editorData(),val('newName'),chosenCover(),photo,$('passage')?.value||''])
  function start(id,sequence){
   if(!id){route=null;return}
   route=sequence||{ids:($('query')?matches():page==='calendar'?state.words.filter(w=>w.date===word(id).date):byDeck(word(id).deck)).map(w=>w.id)}
@@ -11,21 +11,30 @@ const cardTools=(()=>{
  function controls(){
   const {index,ids}=route
   return `<div class="cardSteps">
-    ${button(icon('back',17)+' Previous','cardTools.step(-1)','outline',index<=0?'disabled':'')}
+    ${button(icon('back',17)+' Previous',()=> cardTools.step(-1),'outline',index<=0?'disabled':'')}
     <span>${index+1} / ${ids.length}</span>
-    ${button('Next '+icon('go',17),'cardTools.step(1)','outline',index<0||index>=ids.length-1?'disabled':'')}
-    </div>`+button(icon('stack',18)+' Move or copy','cardTools.organize()','soft full')
+    ${button('Next '+icon('go',17),()=> cardTools.step(1),'outline',index<0||index>=ids.length-1?'disabled':'')}
+    </div>`+button(icon('stack',18)+' Move or copy',()=> cardTools.organize(),'soft full')
  }
- function remember(){if(route)original=snapshot()}
+ function remember(){original=snapshot()}
+ function changed(){return !!$('term')&&(snapshot()!==original||$('term').dataset.unsaved==='true')}
+ async function leave(next=returnView){
+  if(!$('term'))return next()
+  if($('saveWord').disabled)return
+  if(changed()){
+   const id=$('term').dataset.editId
+   const action=await chooseAction('Unsaved card','Keep your changes before leaving?',[
+    ['keep','Keep editing'],['save',id?'Save changes':'Save draft','primary'],['discard','Discard','danger']])
+   if(!action||action==='keep')return
+   if(action==='save'&&!(id?await storeWord(id,'navigate'):await saveDraft(true)))return
+  }
+  next()
+ }
  async function step(delta){
   if(!route||$('saveWord').disabled)return
-  const next=route.ids[route.index+delta],id=$('term').dataset.editId
+  const next=route.ids[route.index+delta]
   if(!next||!word(next))return
-  if(snapshot()!==original){
-   if(!confirm('Save your changes before leaving this card? Cancel to keep editing.'))return
-   if(!await storeWord(id,'navigate'))return
-  }
-  editWord(next,day(),null,'',returnView,route)
+  return leave(()=>editWord(next,day(),null,'',returnView,route))
  }
  function dialog(title,content,action,run,danger=false){
   const d=document.createElement('dialog')
@@ -33,7 +42,7 @@ const cardTools=(()=>{
   d.setAttribute('aria-labelledby','cardDialogTitle')
   d.innerHTML=`<h2 id="cardDialogTitle">${title}</h2>${content}
    <p role="status" id="cardNotice"></p>
-   <div class="grid">${button('Cancel',"$('cardDialog').close()",'outline','autofocus')}${button(action,'',danger?'danger':'primary','id="cardApply"')}</div>`
+   <div class="grid">${button('Cancel',()=> $('cardDialog').close(),'outline','autofocus')}${button(action,null,danger?'danger':'primary','id="cardApply"')}</div>`
   document.body.append(d)
   d.onclose=()=>d.remove()
   const submit=$('cardApply')
@@ -60,11 +69,11 @@ const cardTools=(()=>{
   const describe=list=>list.map(x=>x.term+' · '+languages[sourceLang(x)]+' · '+deck(x.deck).name).join('\n')
   const summary=single?languages[sourceLang(w)]+' · '+gloss(w):describe(picked)
   const scopes=copies.length>picked.length?`
-   <label class="choiceRow"><input type="radio" name="scope" ${single?'checked':''} id="allCopies"><span>All ${copies.length} matching cards in ${names.size} ${names.size===1?'notebook':'notebooks'}, including other meanings in the same language</span></label>
-   <p class="deleteSummary">${esc([...names.values()].join(' · '))}</p>
-   <label class="choiceRow"><input type="radio" name="scope" ${single?'':'checked'}><span>${single?'Only this card in '+esc(deck(w.deck).name):'Only the selected cards ('+picked.length+')'}</span></label>`:''
+   <label class="choiceRow"><input type="radio" name="scope" checked><span>${single?'Only this card in '+esc(deck(w.deck).name):'Only the selected cards ('+picked.length+')'}</span></label>
+   <label class="choiceRow"><input type="radio" name="scope" id="allCopies"><span>All ${copies.length} matching cards in ${names.size} ${names.size===1?'notebook':'notebooks'}, including other meanings in the same language</span></label>
+   <p class="deleteSummary">${esc([...names.values()].join(' · '))}</p>`:''
   const d=dialog(title,`<p class="deleteSummary" id="deleteList">${esc(summary)}</p>${scopes}
-   <p class="sub">This cannot be undone. Your study history will stay in Activity.</p>`,'Delete',async()=>{
+   <p class="sub">This cannot be undone. Your study history will stay in Activity.</p>`,'Delete '+cardCount(picked.length),async()=>{
    const before=state.words
    const everywhere=$('allCopies')?.checked
    state.words=before.filter(x=>everywhere?!terms.has(linked.of(x)):!ids.has(x.id))
@@ -73,10 +82,11 @@ const cardTools=(()=>{
    toast(cardCount(before.length-state.words.length)+' deleted')
    return true
   },true)
-  if(!single&&scopes)d.onchange=()=>{
+  if(scopes)d.onchange=()=>{
    const list=$('allCopies').checked?copies:picked
    $('cardDialogTitle').textContent='Delete '+cardCount(list.length)+'?'
-   $('deleteList').textContent=describe(list)
+   $('deleteList').textContent=single&&list===picked?summary:describe(list)
+   $('cardApply').textContent='Delete '+cardCount(list.length)
   }
  }
  async function organize(ids){
@@ -169,5 +179,5 @@ const cardTools=(()=>{
   }
   render()
  }
- return {start,controls,remember,step,organize,remove}
+ return {start,controls,remember,changed,leave,step,organize,remove}
 })()

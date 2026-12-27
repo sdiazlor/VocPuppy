@@ -27,7 +27,7 @@ const linked=(()=>{
  function note(w){
   if(!shared(w))return ''
   const g=index.get(w.id)
-  return '<small class="alsoIn">'+esc(activeDeck?'Also in '+names(g,w.deck):names(g))+'</small>'
+  return '<small class="alsoIn">Level shared · '+esc(activeDeck?'Also in '+names(g,w.deck):names(g))+'</small>'
  }
  // Resolve old conflicts and newly imported copies to the highest existing level.
  // An explicit choice, including a downgrade, always takes precedence.
@@ -76,7 +76,7 @@ const linked=(()=>{
  function check(){
   rebuild()
   const repeats=[...groups.values()].filter(g=>g.decks.size>1)
-  show(header('Repeated terms','books()')+
+  show(header('Repeated terms',()=> books())+
     '<p class="sub">'+repeats.length+(repeats.length===1?' term appears':' terms appear')+' in multiple notebooks. Change a level here to update all copies in that language.</p>'+
     (repeats.length?'<input type="search" id="repeatQuery" aria-label="Search repeated terms" placeholder="Search terms or notebooks"><div id="repeatList"></div>':
     empty('No repeated terms across notebooks.')),'book',books)
@@ -86,8 +86,8 @@ const linked=(()=>{
    const hit=repeats.filter(g=>!q||g.key.includes(q)||norm(names(g)).includes(q))
    $('repeatList').innerHTML=hit.slice(0,limit).map(g=>`<article class="box sharedTerm">
     <div class="row"><b class="grow">${esc(g.term)}</b><small>${languages[g.lang]}</small></div>
-    <div class="deckLinks">${[...g.decks].map(([id,name])=>button(icon('book',16)+esc(name),"linked.visit('"+g.cards.find(w=>w.deck===id).id+"')",'link')).join('')}</div>
-    <select aria-label="Level of ${esc(g.term)}" onchange="setKnown('${g.cards[0].id}',this)">${options(levels,levelOf(g.cards[0]))}</select>
+    <div class="deckLinks">${[...g.decks].map(([id,name])=>button(icon('book',16)+esc(name),()=> linked.visit(g.cards.find(w=>w.deck===id).id),'link')).join('')}</div>
+    <select aria-label="Level of ${esc(g.term)}" data-change="setKnown" data-id="${g.cards[0].id}">${options(levels,levelOf(g.cards[0]))}</select>
    </article>`).join('')||empty('No matches found.')
    if(hit.length>limit){
     const more=document.createElement('button')
@@ -104,6 +104,28 @@ const linked=(()=>{
 // A modal keeps the notebook list stable while local files are read in sequence.
 const imports=(()=>{
  let active
+ const MB=1024*1024
+ function readFile(file,full=false){
+  const max=full?64:10
+  if(file.size>max*MB)throw error('Choose a '+(full?'JSON backup':'CSV file')+' up to '+max+' MB.')
+  return new Promise((resolve,reject)=>{
+   const reader=new FileReader(),d=document.createElement('dialog')
+   d.id='fileRead';d.className='importReport'
+   d.innerHTML='<h2>Reading '+esc(file.name)+'</h2><progress aria-label="File read progress"></progress>'+button('Cancel',null,'outline full')
+   const progress=d.querySelector('progress')
+   const cancel=()=>{if(active)active.cancelled=true;reader.abort()}
+   d.querySelector('button').onclick=cancel
+   d.oncancel=e=>{e.preventDefault();cancel()}
+   reader.onprogress=e=>{if(e.lengthComputable){progress.max=e.total;progress.value=e.loaded}}
+   reader.onloadend=()=>{
+    d.close();d.remove()
+    if(reader.error&&reader.error.name!=='AbortError')reject(error('Could not read this file.'))
+    else resolve(reader.result)
+   }
+   document.body.append(d);d.showModal()
+   reader.readAsText(file)
+  })
+ }
  function start(title,n){
   if(active)return
   const d=active=document.createElement('dialog')
@@ -119,7 +141,14 @@ const imports=(()=>{
   const d=start(title,files.length)
   if(!d)return
   let ok=0
+  if(title==='Import CSV files'){
+   const cancel=document.createElement('button')
+   cancel.textContent='Stop import';cancel.className='outline full'
+   cancel.onclick=()=>{d.cancelled=true;cancel.disabled=true}
+   $('importDone').before(cancel);cancel.id='stopImport'
+  }
   for(const file of files){
+   if(d.cancelled)break
    $('importStatus').textContent='Reading '+($('importProgress').value+1)+' of '+files.length
    const li=document.createElement('li')
    const b=document.createElement('b');b.textContent=file.name;li.append(b)
@@ -134,9 +163,10 @@ const imports=(()=>{
    $('importRows').append(li);$('importProgress').value++
    $('importRows').scrollTop=$('importRows').scrollHeight
   }
-  $('importStatus').textContent=ok+' added · '+(files.length-ok)+' skipped'
+  $('importStatus').textContent=(d.cancelled?'Stopped · ':'')+ok+' added · '+(files.length-ok)+' skipped'
   $('importRows').scrollTop=0
-  $('importDone').innerHTML=button('Done','','primary full')
+  $('stopImport')?.remove()
+  $('importDone').innerHTML=button('Done',null,'primary full')
   $('importDone').firstChild.onclick=()=>d.close()
   d.finished=true
   finish?.(ok)
@@ -159,7 +189,8 @@ const imports=(()=>{
   if(!files.length)return
   await run(files,'Import CSV files',async file=>{
    if(!/\.csv$/i.test(file.name)&&file.type!=='text/csv')throw error('Choose a CSV file.')
-   const raw=await file.text()
+   const raw=await readFile(file)
+   if(raw===null)throw error('Cancelled.')
    let rows
    try{rows=parseCsv(raw)}catch(e){throw error(e.message)}
    if(rows.some(w=>w.lang&&!Object.hasOwn(languages,w.lang)))throw error('Use en or es in the lang column.')
@@ -172,6 +203,8 @@ const imports=(()=>{
     if(seen.has(key))continue
     seen.add(key);words.push({...w,id:uid(),deck:d.id})
    }
+   await new Promise(resolve=>setTimeout(resolve,0))
+   if(active.cancelled)throw error('Cancelled.')
    const previous=state.words
    state.decks.push(d);state.words=previous.concat(words)
    if(!await linked.persist()){
@@ -184,5 +217,5 @@ const imports=(()=>{
   },n=>{if(n)books()})
  }
  function back(){if(active?.finished)active.close()}
- return {picker,run,error,back,csvFiles}
+ return {picker,run,error,back,csvFiles,readFile}
 })()
